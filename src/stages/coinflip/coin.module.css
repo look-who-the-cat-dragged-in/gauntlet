@@ -1,0 +1,126 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+  padding: 8px 0 24px;
+}
+.scene {
+  width: 190px;
+  height: 190px;
+  perspective: 900px;
+}
+.coin {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 900ms cubic-bezier(0.25, 0.85, 0.3, 1);
+}
+.face {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  background:
+    radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.55), transparent 42%),
+    radial-gradient(circle at 70% 80%, rgba(120, 70, 10, 0.35), transparent 50%),
+    linear-gradient(145deg, #f8d58e, #d9973a 55%, #b9761f);
+  box-shadow:
+    inset 0 0 0 6px rgba(255, 236, 190, 0.45),
+    inset 0 0 0 9px rgba(140, 84, 18, 0.45),
+    inset 0 -10px 24px rgba(110, 60, 6, 0.4),
+    0 24px 50px -16px rgba(0, 0, 0, 0.7);
+  color: rgba(96, 54, 6, 0.85);
+  font-family: var(--font-serif);
+  font-size: 34px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.6);
+}
+.face span {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.3em;
+  margin-top: 4px;
+  font-family: var(--font-sans);
+  font-weight: 700;
+  opacity: 0.75;
+  text-align: center;
+}
+.tails {
+  transform: rotateY(180deg);
+}
+.calls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  width: min(400px, 100%);
+}
+.call {
+  height: 64px !important;
+  font-size: 17px !important;
+}
+.meter {
+  width: min(460px, 100%);
+}
+.meterHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.meterHead b {
+  font-size: 26px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+}
+.pips {
+  display: flex;
+  gap: 5px;
+}
+.pip {
+  flex: 1;
+  height: 8px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  transition: background-color 300ms var(--ease);
+}
+.pip.on {
+  background: var(--accent);
+  box-shadow: 0 0 12px rgba(242, 180, 90, 0.45);
+}
+.bar {
+  height: 8px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.barFill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+  transition: width 400ms var(--ease-out);
+}
+.result {
+  min-height: 26px;
+  font-size: 15px;
+  font-weight: 560;
+  text-align: center;
+}
+.hit {
+  color: var(--success);
+}
+.miss {
+  color: var(--danger);
+}
+.broken {
+  animation: shake 420ms var(--ease);
+}

@@ -1,0 +1,139 @@
+/*
+ * Design tokens. Two surfaces share one component library:
+ *   [data-surface="player"] — the game: warm, dark, a little mysterious
+ *   [data-surface="admin"]  — the control panel: calm, light (or dark) and dense
+ * Components only ever reference these semantic variables.
+ */
+
+:root {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-serif: 'Fraunces Variable', ui-serif, 'Iowan Old Style', Georgia, serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --radius-xs: 4px;
+  --radius-sm: 7px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-full: 999px;
+
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-fast: 120ms;
+  --dur: 200ms;
+  --dur-slow: 420ms;
+
+  --gutter: clamp(16px, 4vw, 32px);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  --z-header: 20;
+  --z-overlay: 50;
+  --z-modal: 60;
+  --z-toast: 80;
+}
+
+/* ---------- Player · dark ---------- */
+[data-surface='player'] {
+  color-scheme: dark;
+  --bg: #0f0e0c;
+  --bg-glow: rgba(242, 180, 90, 0.07);
+  --surface: #181713;
+  --surface-2: #211f1a;
+  --surface-3: #2a2721;
+  --surface-hover: #2a2721;
+  --border: rgba(255, 244, 220, 0.085);
+  --border-strong: rgba(255, 244, 220, 0.16);
+  --text: #f4efe4;
+  --text-2: #bdb5a6;
+  --text-3: #877f71;
+  --accent: #f2b45a;
+  --accent-hover: #f7c477;
+  --accent-contrast: #1d1507;
+  --accent-soft: rgba(242, 180, 90, 0.14);
+  --accent-line: rgba(242, 180, 90, 0.4);
+  --success: #74d19c;
+  --success-soft: rgba(116, 209, 156, 0.14);
+  --danger: #f2826f;
+  --danger-soft: rgba(242, 130, 111, 0.14);
+  --warning: #f2c14e;
+  --warning-soft: rgba(242, 193, 78, 0.14);
+  --info: #8fb8f2;
+  --info-soft: rgba(143, 184, 242, 0.14);
+  --focus-ring: rgba(242, 180, 90, 0.5);
+  --overlay: rgba(6, 5, 4, 0.72);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 24px 64px -16px rgba(0, 0, 0, 0.7), 0 4px 16px rgba(0, 0, 0, 0.35);
+  --input-bg: rgba(255, 248, 235, 0.03);
+}
+
+/* ---------- Admin · light ---------- */
+[data-surface='admin'] {
+  color-scheme: light;
+  --bg: #f6f4ef;
+  --bg-glow: transparent;
+  --surface: #ffffff;
+  --surface-2: #f3f0ea;
+  --surface-3: #ebe7de;
+  --surface-hover: #f0ede6;
+  --border: #e7e2d8;
+  --border-strong: #d6cfc1;
+  --text: #1c1a16;
+  --text-2: #5e584d;
+  --text-3: #8f887b;
+  --accent: #c25e3a;
+  --accent-hover: #a94f2f;
+  --accent-contrast: #ffffff;
+  --accent-soft: #f7e6de;
+  --accent-line: rgba(194, 94, 58, 0.35);
+  --success: #2f7d50;
+  --success-soft: #e3f1e8;
+  --danger: #c0392b;
+  --danger-soft: #fae3df;
+  --warning: #a8711b;
+  --warning-soft: #fbf0d8;
+  --info: #2e64b8;
+  --info-soft: #e3ecf9;
+  --focus-ring: rgba(194, 94, 58, 0.35);
+  --overlay: rgba(28, 26, 22, 0.42);
+  --shadow-sm: 0 1px 2px rgba(28, 26, 22, 0.06);
+  --shadow: 0 6px 20px -8px rgba(28, 26, 22, 0.16), 0 1px 3px rgba(28, 26, 22, 0.06);
+  --shadow-lg: 0 24px 60px -18px rgba(28, 26, 22, 0.3), 0 4px 12px rgba(28, 26, 22, 0.08);
+  --input-bg: #ffffff;
+}
+
+/* ---------- Admin · dark ---------- */
+[data-surface='admin'][data-mode='dark'] {
+  color-scheme: dark;
+  --bg: #131210;
+  --surface: #1b1a17;
+  --surface-2: #23211d;
+  --surface-3: #2c2a25;
+  --surface-hover: #26241f;
+  --border: rgba(255, 250, 240, 0.08);
+  --border-strong: rgba(255, 250, 240, 0.15);
+  --text: #f1ede4;
+  --text-2: #b3ac9e;
+  --text-3: #817a6d;
+  --accent: #e2805b;
+  --accent-hover: #eb9373;
+  --accent-contrast: #1a0f0a;
+  --accent-soft: rgba(226, 128, 91, 0.15);
+  --accent-line: rgba(226, 128, 91, 0.4);
+  --success: #6ccb93;
+  --success-soft: rgba(108, 203, 147, 0.13);
+  --danger: #ef7d6b;
+  --danger-soft: rgba(239, 125, 107, 0.13);
+  --warning: #e8b85a;
+  --warning-soft: rgba(232, 184, 90, 0.13);
+  --info: #8db5f0;
+  --info-soft: rgba(141, 181, 240, 0.13);
+  --focus-ring: rgba(226, 128, 91, 0.45);
+  --overlay: rgba(4, 4, 3, 0.66);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 24px 64px -18px rgba(0, 0, 0, 0.75), 0 4px 16px rgba(0, 0, 0, 0.35);
+  --input-bg: rgba(255, 250, 240, 0.03);
+}

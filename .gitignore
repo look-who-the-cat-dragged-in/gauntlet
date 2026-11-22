@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.local/
+*.local
+.DS_Store
+*.log
+coverage/
+/release/
+.claude/
+*.private.md

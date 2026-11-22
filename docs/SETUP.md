@@ -1,0 +1,144 @@
+# Setup
+
+About 20 minutes, start to finish. You need a free **Supabase** account (the database) and a free **GitHub** account (the hosting). No servers to run, nothing to pay for.
+
+```
+Players' browser ──► GitHub Pages (the website: just HTML/JS, public)
+                 └─► Supabase (database: answers, progress, photos — private)
+```
+
+The website itself contains no secrets. Every answer, code, photo, stage and bit of progress lives in Supabase, behind functions that only ever hand a player their *current* stage — never its answer, and never anything after it.
+
+---
+
+## 1 · Create the database (Supabase)
+
+1. Go to **supabase.com**, sign up, and click **New project**.
+   - Name: anything neutral (e.g. `gauntlet`). Region: closest to you. Plan: **Free**.
+   - Save the database password somewhere safe (you won't need it day to day).
+2. Wait a minute or two for the project to finish setting up.
+3. Open **SQL Editor** (left sidebar) → **New query**.
+4. Open [`supabase/setup.sql`](../supabase/setup.sql) from this project, copy **the whole file**, paste it in, and click **Run**.
+   You should see *Success. No rows returned.* It's safe to run again any time.
+5. Create your game-master login: **Authentication → Users → Add user → Create new user**.
+   Enter your email and a strong password, tick **Auto Confirm User**, and create it.
+6. Recommended — stop anyone else creating accounts: **Authentication → Sign In / Providers** (sometimes under *Settings*), and turn **off** “Allow new users to sign up”. (Even if you skip this, only the first account to open the control panel can ever be the game master.)
+7. Find your connection details: click **Connect** at the top of the project (or **Project Settings → API Keys / Data API**) and copy:
+   - the **Project URL** — looks like `https://abcdefgh.supabase.co`
+   - the **publishable key** (newer projects, starts `sb_publishable_…`) or the **anon public** key (older projects, a long `eyJ…` string).
+   Both are designed to be public — all protection is inside the database. **Never** use the `service_role` / secret key here.
+
+---
+
+## 2 · Publish the site (GitHub Pages)
+
+1. On GitHub, create a **new repository**.
+   - Pick a neutral name (e.g. `gauntlet`) — it becomes part of the web address.
+   - Make it **Public** (free GitHub Pages requires it — see *What's public* below).
+   - Don't add a README, .gitignore or license.
+2. Upload the project. Easiest is the terminal, from this project folder:
+
+   ```bash
+   git add -A
+   ```
+
+   ```bash
+   git commit -m "Initial commit"
+   ```
+
+   ```bash
+   git branch -M main
+   ```
+
+   ```bash
+   git remote add origin https://github.com/YOUR-USERNAME/YOUR-REPO.git
+   ```
+
+   ```bash
+   git push -u origin main
+   ```
+
+   No terminal? Use **GitHub Desktop**: *File → Add local repository* → pick the unzipped folder → *Publish repository* → untick “Keep this code private”.
+   (GitHub's drag-and-drop uploader only takes 100 files at a time, so it's not a good fit here.)
+3. In the repo: **Settings → Secrets and variables → Actions → Variables tab → New repository variable**. Add:
+
+   | Name | Value |
+   | --- | --- |
+   | `SUPABASE_URL` | your Project URL |
+   | `SUPABASE_ANON_KEY` | your publishable / anon key |
+   | `ADMIN_PATH` | *(optional)* the control-panel address, e.g. `gm-otter-4421`. Defaults to `control`. |
+
+4. **Settings → Pages → Build and deployment → Source:** choose **GitHub Actions**.
+5. **Actions** tab → **Deploy to GitHub Pages** → **Run workflow**. Wait for the green tick (about two minutes; it runs the full test suite first).
+6. Your site is live at:
+   - Game: `https://YOUR-USERNAME.github.io/YOUR-REPO/`
+   - Control panel: `https://YOUR-USERNAME.github.io/YOUR-REPO/control` (or your `ADMIN_PATH`)
+
+   Open the control panel and sign in with the user from step 1.5. The first sign-in claims the game-master seat for good.
+
+Every push to `main` redeploys automatically. Changing a variable needs a re-run of the workflow.
+
+---
+
+## 3 · First run
+
+1. **Settings** — the game's title, tagline, the note under the sign-in form, and the finish screen.
+2. **Players → New player** — a username and a key for each person. Keys ignore capitals, spaces and dashes. Make a second player for whoever helps you playtest.
+3. **Stages → Add stage** — pick a type, configure it, hit **Preview** to play it exactly as a player would, then switch it **Live**. Drag to reorder.
+
+See [GAME_MASTER_GUIDE.md](GAME_MASTER_GUIDE.md) (or **Guide** inside the control panel) for everything else.
+
+---
+
+## Updating later
+
+When new puzzle types or fixes are added to the code:
+
+1. Replace/commit the changed files and push (the site redeploys itself).
+2. Run the new `supabase/setup.sql` in the Supabase SQL Editor again. It only adds and replaces functions and never deletes data.
+
+---
+
+## Trying it locally (optional)
+
+With Node.js 20+ installed:
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Open http://localhost:5173 for the game and http://localhost:5173/control for the control panel. With no Supabase variables set, the dev server runs a **local sandbox**: the real database code inside your computer, no setup needed. The first email/password you use in the sandbox becomes its game master. Sandbox data lives in `.local/` — delete that folder to start fresh.
+
+`npm test` runs the full test suite (security, every puzzle type, and replay checks for the runner).
+
+---
+
+## What's public (and why that's fine)
+
+Free GitHub Pages means a **public repository**. Anyone who finds it can read the code — including the control panel's code and address. That's OK by design:
+
+- No answers, codes, photos, stage content or stage order are ever in the code. They live only in Supabase.
+- The control panel is useless without your Supabase login.
+- Players can only ever fetch their current stage, and every guess is checked (and rate-limited) on the server.
+
+What someone *could* learn from the code is which **kinds** of puzzle exist. To keep even that hidden: never put real answers or hints in code or commit messages, give the repo a neutral name, and — if you want — host it from a separate GitHub account (the web address shows your username). A paid GitHub plan also allows Pages from a private repo.
+
+Honest limits of anti-cheat: a sufficiently determined person could photograph the word wall and run text recognition on it, or spend real effort writing a bot for the runner or button stages. Everything easier than that — reading answers from the page, skipping stages, faking scores, scripting clicks, replaying requests, brute-forcing answers — is blocked.
+
+---
+
+## Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| Site says **“Almost ready”** | The `SUPABASE_URL` / `SUPABASE_ANON_KEY` variables are missing or misspelled. Fix them, then re-run the workflow. |
+| Control panel says **database functions are missing** | Run `supabase/setup.sql` in the SQL Editor. |
+| **“Not the game master”** | A different account claimed the seat. In the SQL Editor run `delete from game.admins;`, then sign in again with the right account. |
+| Can't sign in to the control panel | Check the user exists under Authentication → Users and is confirmed. |
+| Site stopped working after a quiet week | Supabase paused the free project. Click **Restore** in the Supabase dashboard. (The *Keep the database awake* workflow pings it every two days to prevent this.) |
+| Photos won't upload | Make sure `setup.sql` ran completely — it creates the `stage-media` storage bucket. |
+| Workflow fails at **Test** | Something in the code is broken; the site isn't redeployed until tests pass. Open the run's log for details. |

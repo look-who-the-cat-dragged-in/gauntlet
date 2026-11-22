@@ -1,0 +1,219 @@
+/* Badge */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 560;
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--border);
+}
+.badge svg {
+  width: 12px;
+  height: 12px;
+}
+.accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: transparent;
+}
+.success {
+  background: var(--success-soft);
+  color: var(--success);
+  border-color: transparent;
+}
+.danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: transparent;
+}
+.warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border-color: transparent;
+}
+.info {
+  background: var(--info-soft);
+  color: var(--info);
+  border-color: transparent;
+}
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.live .dot {
+  animation: pulse-dot 1.8s infinite;
+}
+
+/* Spinner */
+.spinner {
+  display: inline-block;
+  width: var(--size, 18px);
+  height: var(--size, 18px);
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--accent);
+  animation: spin 0.75s linear infinite;
+}
+.center {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+  padding: 40px;
+}
+
+/* Skeleton */
+.skeleton {
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 50%, var(--surface-2) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* Empty state */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 44px 24px;
+}
+.emptyIcon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  color: var(--text-3);
+  margin-bottom: 4px;
+}
+.emptyIcon svg {
+  width: 22px;
+  height: 22px;
+}
+.emptyTitle {
+  font-size: 15px;
+  font-weight: 600;
+}
+.emptyBody {
+  max-width: 380px;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.emptyAction {
+  margin-top: 8px;
+}
+
+/* Toasts */
+.toasts {
+  position: fixed;
+  z-index: var(--z-toast);
+  right: 20px;
+  bottom: calc(20px + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+@media (max-width: 640px) {
+  .toasts {
+    left: 16px;
+    right: 16px;
+    width: auto;
+    bottom: calc(16px + var(--safe-bottom));
+  }
+}
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 12px 12px 14px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  animation: toast-in var(--dur-slow) var(--ease-out);
+}
+.toast.leaving {
+  animation: toast-out var(--dur) var(--ease) forwards;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+.toastIcon {
+  margin-top: 1px;
+  flex: none;
+}
+.toastIcon svg {
+  width: 18px;
+  height: 18px;
+}
+.toast.successTone .toastIcon {
+  color: var(--success);
+}
+.toast.errorTone .toastIcon {
+  color: var(--danger);
+}
+.toast.infoTone .toastIcon {
+  color: var(--accent);
+}
+.toastText {
+  flex: 1;
+  min-width: 0;
+}
+.toastTitle {
+  font-size: 14px;
+  font-weight: 580;
+  line-height: 1.35;
+}
+.toastBody {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+.toastClose {
+  all: unset;
+  cursor: pointer;
+  color: var(--text-3);
+  padding: 2px;
+  border-radius: 6px;
+}
+.toastClose:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+.toastClose svg {
+  width: 15px;
+  height: 15px;
+}
+.toastAction {
+  margin-top: 8px;
+}

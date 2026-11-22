@@ -1,0 +1,76 @@
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  min-width: 0;
+}
+.pad {
+  padding: 20px;
+}
+@media (max-width: 640px) {
+  .pad {
+    padding: 16px;
+  }
+}
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px 0;
+}
+.headerText {
+  min-width: 0;
+}
+.title {
+  font-size: 15px;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.title svg {
+  width: 16px;
+  height: 16px;
+  color: var(--text-3);
+}
+.description {
+  margin-top: 3px;
+  font-size: 13px;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+.actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+  align-items: center;
+}
+.body {
+  padding: 16px 20px 20px;
+}
+@media (max-width: 640px) {
+  .header {
+    padding: 16px 16px 0;
+  }
+  .body {
+    padding: 14px 16px 16px;
+  }
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 14px;
+}
+.divider {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 0;
+}

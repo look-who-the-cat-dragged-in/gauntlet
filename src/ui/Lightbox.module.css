@@ -1,0 +1,113 @@
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: #0a0908;
+  display: flex;
+  flex-direction: column;
+  animation: fade-in var(--dur) var(--ease);
+  color: #f4efe4;
+  touch-action: none;
+}
+.root:focus {
+  outline: none;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(10px + var(--safe-top)) 12px 10px;
+  flex: none;
+}
+.counter {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(244, 239, 228, 0.7);
+  margin-right: auto;
+  padding-left: 6px;
+}
+.tool {
+  all: unset;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  cursor: pointer;
+  color: rgba(244, 239, 228, 0.85);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.tool:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.tool:focus-visible {
+  box-shadow: 0 0 0 2px rgba(242, 180, 90, 0.6);
+}
+.tool svg {
+  width: 20px;
+  height: 20px;
+}
+.stage {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.stage.zoomed {
+  cursor: grab;
+}
+.stage.dragging {
+  cursor: grabbing;
+}
+.img {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  transform-origin: center center;
+  will-change: transform;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+.animate {
+  transition: transform 220ms var(--ease-out);
+}
+.nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(20, 18, 15, 0.7);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.prev {
+  left: 16px;
+}
+.next {
+  right: 16px;
+}
+@media (max-width: 640px) {
+  .nav {
+    display: none;
+  }
+}
+.caption {
+  flex: none;
+  padding: 12px 20px calc(16px + var(--safe-bottom));
+  text-align: center;
+  font-size: 14px;
+  color: rgba(244, 239, 228, 0.8);
+  min-height: 20px;
+}
+.hint {
+  font-size: 12px;
+  color: rgba(244, 239, 228, 0.45);
+  margin-top: 4px;
+}
