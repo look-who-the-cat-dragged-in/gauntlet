@@ -1,9 +1,9 @@
-import { Flame, Lightbulb, Mail, Send } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Flame, Lightbulb, Mail, Send, Users } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { MarkdownField } from '../../stages/shared/EditorKit';
 import { Button, Dialog, Field, Segmented, Select, Stack } from '../../ui';
-import { adminApi, useGmMutation, type AdminMessage, type PlayerSummary, type StageSummary } from '../api';
-import { Avatar } from './bits';
+import { adminApi, useGmMutation, type Dashboard, type MessageKind } from '../api';
+import { Avatar, presenceOf, whereIs } from './bits';
 import s from '../admin.module.css';
 
 const KINDS = [
@@ -12,53 +12,59 @@ const KINDS = [
   { value: 'taunt', label: 'Taunt', icon: <Flame /> },
 ] as const;
 
-const PLACEHOLDER: Record<AdminMessage['kind'], string> = {
+const PLACEHOLDER: Record<MessageKind, string> = {
   hint: 'Have you tried reading it backwards?',
   note: 'Dinner’s at 7. The puzzles will still be here.',
-  taunt: 'Someone else did this one in four minutes.',
+  taunt: '{player}, {teammate} is doing all the work.',
 };
 
+/**
+ * Send a hint, note or taunt to one person, a whole team, or everyone. Each
+ * recipient shows what they're on right now, so a taunt can land exactly
+ * when it hurts most.
+ */
 export function ComposeMessage({
   open,
   onOpenChange,
-  players,
-  stages,
+  dash,
   initialPlayer,
+  initialTeam,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
-  players: PlayerSummary[];
-  stages: StageSummary[];
+  dash: Dashboard;
   initialPlayer?: string;
+  initialTeam?: string;
 }) {
+  const { players, teams, stages } = dash;
   const [to, setTo] = useState<string[]>([]);
-  const [kind, setKind] = useState<AdminMessage['kind']>('hint');
+  const [kind, setKind] = useState<MessageKind>('taunt');
   const [body, setBody] = useState('');
-  const [stageMode, setStageMode] = useState<'current' | 'none' | string>('current');
+  const [stageMode, setStageMode] = useState<'viewing' | 'none' | string>('viewing');
   const send = useGmMutation(adminApi.sendMessage, { success: (r) => `Sent to ${r.count} player${r.count === 1 ? '' : 's'}` });
 
   useEffect(() => {
-    if (open) {
-      setTo(initialPlayer ? [initialPlayer] : players.length === 1 ? [players[0].id] : []);
-      setBody('');
-      setKind('hint');
-      setStageMode('current');
-    }
-  }, [open, initialPlayer, players]);
+    if (!open) return;
+    if (initialPlayer) setTo([initialPlayer]);
+    else if (initialTeam) setTo(players.filter((p) => p.teamId === initialTeam).map((p) => p.id));
+    else setTo(players.length === 1 ? [players[0].id] : []);
+    setBody('');
+    setKind('taunt');
+    setStageMode('viewing');
+  }, [open, initialPlayer, initialTeam, players]);
 
-  const toggle = (id: string) => setTo((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id]));
+  const byTeam = useMemo(() => teams.map((t) => ({ t, members: players.filter((p) => p.teamId === t.id) })).filter((x) => x.members.length), [teams, players]);
+  const toggle = (id: string) => setTo((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+  const toggleTeam = (ids: string[]) => setTo((cur) => (ids.every((id) => cur.includes(id)) ? cur.filter((x) => !ids.includes(x)) : [...new Set([...cur, ...ids])]));
   const everyone = to.length === 0;
-  const targets = everyone ? players : players.filter((p) => to.includes(p.id));
+  const realPlayers = players.filter((p) => !teams.find((t) => t.id === p.teamId)?.isTest);
+  const targets = everyone ? realPlayers : players.filter((p) => to.includes(p.id));
 
   const submit = async () => {
-    // Hints pinned to "their current stage" are sent per player so each lands on the right stage.
-    if (kind === 'hint' && stageMode === 'current') {
+    if (kind === 'hint' && stageMode === 'viewing') {
+      // Pin each hint to whatever that person has open (nothing, if they're on the board).
       const byStage = new Map<string | null, string[]>();
-      for (const p of targets) {
-        const list = byStage.get(p.currentStageId) ?? [];
-        list.push(p.id);
-        byStage.set(p.currentStageId, list);
-      }
+      for (const p of targets) byStage.set(p.viewingStageId, [...(byStage.get(p.viewingStageId) ?? []), p.id]);
       for (const [stageId, ids] of byStage) await send.mutateAsync([ids, kind, body, stageId]);
     } else {
       const stageId = kind === 'hint' && stageMode !== 'none' ? stageMode : null;
@@ -72,28 +78,44 @@ export function ComposeMessage({
       open={open}
       onOpenChange={onOpenChange}
       title="Send a message"
-      description="It pops up the next time they look at the game — usually within 15 seconds if they’re playing."
-      width={560}
+      description="It pops up on their screen within about 15 seconds if they’re playing, or the next time they open the game."
+      width={600}
       footer={
         <>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button variant="primary" icon={<Send />} disabled={!body.trim() || !players.length} loading={send.isPending} onClick={submit}>
+          <Button variant="primary" icon={<Send />} disabled={!body.trim() || !targets.length} loading={send.isPending} onClick={submit}>
             Send{targets.length > 1 ? ` to ${targets.length}` : ''}
           </Button>
         </>
       }
     >
       <Stack gap={16}>
-        <Field label="To" hint={everyone ? 'Nobody selected — this goes to every player.' : undefined}>
-          <div className={s.recipients}>
-            {players.map((p) => (
-              <button key={p.id} type="button" className={s.recipient} aria-pressed={to.includes(p.id)} onClick={() => toggle(p.id)}>
-                <Avatar name={p.displayName} size="sm" />
-                {p.displayName}
-              </button>
-            ))}
+        <Field label="To" hint={everyone ? `Nobody selected — this goes to every player on a real team (${realPlayers.length}). Playtest teams are left out.` : undefined}>
+          <div className={s.composeTeams}>
+            {byTeam.map(({ t, members }) => {
+              const ids = members.map((m) => m.id);
+              const all = ids.every((id) => to.includes(id));
+              return (
+                <div key={t.id} className={s.composeTeam}>
+                  <button type="button" className={s.recipient} aria-pressed={all} onClick={() => toggleTeam(ids)}>
+                    <Users size={14} />
+                    {t.name}
+                    {t.isTest ? ' · test' : ''}
+                  </button>
+                  {members.map((p) => (
+                    <button key={p.id} type="button" className={s.recipient} aria-pressed={to.includes(p.id)} onClick={() => toggle(p.id)} title={whereIs(p, stages)}>
+                      <Avatar name={p.displayName} size="sm" presence={presenceOf(p)} />
+                      <span>
+                        {p.displayName}
+                        <small className={s.recipientWhere}>{whereIs(p, stages)}</small>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              );
+            })}
           </div>
         </Field>
         <Field label="Kind">
@@ -102,7 +124,7 @@ export function ComposeMessage({
         {kind === 'hint' && (
           <Field label="Pin to stage" hint="Pinned hints stay available under that stage’s title.">
             <Select value={stageMode} onChange={(e) => setStageMode(e.target.value)}>
-              <option value="current">Whatever stage they’re on now</option>
+              <option value="viewing">Whatever each of them has open right now</option>
               <option value="none">Don’t pin it</option>
               {stages.map((st) => (
                 <option key={st.id} value={st.id}>
@@ -113,7 +135,19 @@ export function ComposeMessage({
             </Select>
           </Field>
         )}
-        <MarkdownField label="Message" value={body} onChange={setBody} placeholder={PLACEHOLDER[kind]} rows={4} />
+        <MarkdownField
+          label="Message"
+          value={body}
+          onChange={setBody}
+          placeholder={PLACEHOLDER[kind]}
+          rows={4}
+          hint={
+            <span className={s.tokenHint}>
+              Filled in per person: <code>{'{player}'}</code> their name · <code>{'{teammate}'}</code> the others on their team · <code>{'{team}'}</code> ·{' '}
+              <code>{'{solved}'}</code> <code>{'{remaining}'}</code> <code>{'{percent}'}</code>
+            </span>
+          }
+        />
       </Stack>
     </Dialog>
   );

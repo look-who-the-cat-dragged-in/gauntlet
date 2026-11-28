@@ -12,46 +12,97 @@ export function Guide() {
           <div className={s.guide}>
             <ol>
               <li>
-                <b>Add stages</b> under Stages. Each one starts as a <b>draft</b> — invisible to players.
+                <b>Teams → New team</b> for the real players (keep <b>Wait for everyone</b> on), and a <b>playtest team</b> for trial runs.
               </li>
               <li>
-                Configure it, then hit <b>Preview</b> to play it exactly as a player would (drafts included). Previews never affect real players.
+                <b>New player</b> for each person, on their team. Each gets their own username and key — use <b>From ducks</b> to spell a key out of
+                duck colours.
               </li>
               <li>
-                Flip it <b>Live</b> and drag it into place. Use <b>Duplicate</b> to reuse a stage with different settings.
+                <b>Stages → Add stage</b>. New stages are <b>drafts</b>; configure, hit <b>Preview</b>, then flip them <b>Live</b>.
               </li>
               <li>
-                Create a <b>player</b> under Players with a username and key. Make a second one for whoever helps you playtest, and use{' '}
-                <b>Reset all progress</b> on their page between runs.
+                Check the <b>Time budget</b> at the top of Stages, then play it through with the playtest team and compare.
+              </li>
+              <li>
+                <b>Settings → The finale</b>: drop the pin where the prize is hidden. It’s revealed only when a team has solved everything.
               </li>
             </ol>
           </div>
         </CardSection>
 
-        <CardSection title="How progress works">
+        <CardSection title="How team play works">
           <div className={s.guide}>
-            <p>
-              A player is always on <b>the first live stage they haven’t solved</b>. That single rule makes everything safe to change mid-game:
-            </p>
             <ul>
-              <li>Insert a stage before where they are and it becomes their next stop.</li>
-              <li>Switch a stage to draft and anyone on it moves to the next one; switch it back and they return.</li>
-              <li>Reorder freely — already-solved stages stay solved wherever they move.</li>
               <li>
-                Stuck player? On their page, <b>Skip — mark solved</b> moves them on, or <b>Reset this stage</b> wipes its timers and counters.
+                <b>Progress belongs to the team.</b> Whoever solves a challenge solves it for everyone on it, and the board shows who did it.
+              </li>
+              <li>
+                <b>The board</b> (Settings → Board mode) shows every live stage in the team’s current <b>section</b> at once, so teammates can split them
+                up. Mark a stage as a <b>checkpoint</b> (in its editor) to start a new section: nothing from it down opens until everything above is
+                solved. Good for saving the In sync finale for last.
+              </li>
+              <li>
+                <b>The gate:</b> with “Wait for everyone” on, nothing unlocks until every player on the team has signed in once — so nobody can start
+                before their teammate has opened their box. The clock starts when it opens.
+              </li>
+              <li>
+                <b>Guess limits are shared</b> by the team (two people guessing doesn’t double the rate) — the way to go faster is to split up. Button
+                marathon, coin flips and the perfect circle are the exception: both can work them at once.
+              </li>
+              <li>
+                Each person can be signed in on one device at a time. You always see who’s on what: on Overview, the team page, and in the message
+                composer.
+              </li>
+              <li>
+                Change anything mid-game: insert, reorder or toggle stages and the board updates within seconds. On a team’s page,{' '}
+                <b>Skip — mark solved</b> moves them on and <b>Reset this stage</b> wipes one stage’s state.
               </li>
             </ul>
-            <p>Timing starts the moment a stage first appears on their screen and stops when it’s solved. “Active time” only counts while the game is open and visible.</p>
           </div>
         </CardSection>
 
-        <CardSection title="Hints, notes and taunts">
+        <CardSection title="Taunts, hints and notes">
           <div className={s.guide}>
             <p>
-              Send one from Overview, Messages or a player’s page. It pops up on their screen within about 15 seconds if they’re playing, or the next
-              time they open the game. <b>Hints</b> can be pinned to a stage, where they stay available under the title. You can see when each
-              message was read.
+              <b>Send one now</b> from Overview, Messages, or a team or player page — to one person, a whole team, or everyone. Each recipient shows
+              what they’re on right now, so you can aim it. Tokens are filled in per person: <code>{'{player}'}</code> their name,{' '}
+              <code>{'{teammate}'}</code> the others on their team, <code>{'{team}'}</code>, <code>{'{solved}'}</code>, <code>{'{remaining}'}</code>,{' '}
+              <code>{'{percent}'}</code>.
             </p>
+            <p>
+              <b>Script them ahead of time</b> in a stage’s editor: “when <i>someone</i> (or a specific player) <i>opens it</i> / <i>has had it open
+              for N minutes</i> / <i>pushes the team’s tries to N</i> / <i>solves it</i>, send <i>them</i> (or the whole team) this.” Each fires once
+              per person or once per team. Extra tokens: <code>{'{who}'}</code> who set it off, <code>{'{minutes}'}</code>, <code>{'{tries}'}</code>.
+              Resetting a team lets them fire again.
+            </p>
+          </div>
+        </CardSection>
+
+        <CardSection title="Timing it right">
+          <div className={s.guide}>
+            <p>
+              Every stage type estimates how long one person needs (luck-based ones also give an unlucky case). The <b>Time budget</b> on the Stages
+              page schedules them across a team of two, section by section, and warns when something blows the budget or depends heavily on luck.
+              Override any estimate in the stage’s <b>Team play</b> card, or click <b>Use this</b> to adopt the time measured in playtests.
+            </p>
+          </div>
+        </CardSection>
+
+        <CardSection title="Playtesting">
+          <div className={s.guide}>
+            <ul>
+              <li>Playtest teams are left out of “everyone” messages and real stats, and are listed separately.</li>
+              <li>
+                Between runs, <b>Reset progress</b> on the team’s page. Turn on <b>Full dress rehearsal</b> to also sign everyone out and bring back
+                the “waiting for your teammate” screen.
+              </li>
+              <li>Move people between teams any time (their personal history comes with them).</li>
+              <li>
+                <b>Preview</b> on any stage plays it as a hidden one-person team. For In sync, a team of one passes with a single press — use a
+                two-person playtest team to try it for real.
+              </li>
+            </ul>
           </div>
         </CardSection>
 
@@ -63,6 +114,7 @@ export function Guide() {
                 <div className={s.guide}>
                   <b>{m.label}</b>
                   <p>{m.description}</p>
+                  {m.coop && <p style={{ color: 'var(--text-3)' }}>Together: {m.coop}</p>}
                 </div>
               </div>
             ))}
@@ -72,13 +124,16 @@ export function Guide() {
         <CardSection title="Why it can’t be cheated">
           <div className={s.guide}>
             <ul>
-              <li>Answers, codes and future stages live only in the database. The browser only ever receives the current stage — never its answer.</li>
-              <li>Every guess is checked on the server and rate-limited, so brute-forcing a text answer is hopeless.</li>
+              <li>Answers, codes, future sections and the finale live only in the database. The browser only ever gets what the team can see right now.</li>
+              <li>Every guess is checked on the server and rate-limited per team, so brute-forcing is hopeless.</li>
               <li>Coin flips and passcodes are generated server-side with cryptographic randomness after the guess arrives.</li>
-              <li>Runner scores are recomputed on the server by replaying the run’s inputs; edited game code or fake scores are rejected.</li>
+              <li>Runner scores and circle scores are recomputed on the server from the raw input; edited game code or fake scores are rejected.</li>
               <li>Button clicks must land where the server expects the button to be, and synthetic clicks are ignored.</li>
               <li>The wall of words is drawn on a canvas from an obfuscated stream — nothing to select, search or copy.</li>
-              <li>One device at a time: signing in elsewhere kicks the previous device off, and you can see every device on their page.</li>
+              <li>
+                Honest limit: the In sync press time comes from the phone (after syncing its clock with the server), so someone who rewrote the page
+                could fake it. Nobody at Christmas dinner is doing that.
+              </li>
             </ul>
           </div>
         </CardSection>
@@ -86,8 +141,8 @@ export function Guide() {
         <CardSection title="Updating the database">
           <div className={s.guide}>
             <p>
-              When new puzzle types are added to the code, run the latest <code>supabase/setup.sql</code> in the Supabase SQL Editor. It’s safe to run
-              any number of times and never deletes data.
+              When the code changes, run the latest <code>supabase/setup.sql</code> in the Supabase SQL Editor. It’s safe to run any number of times,
+              never deletes data, and upgrades older games in place (players from before teams each land on their own playtest team).
             </p>
           </div>
         </CardSection>

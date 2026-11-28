@@ -5,7 +5,7 @@ import { fmtAgo, initials } from '../../lib/format';
 import { stageModule } from '../../stages/registry';
 import type { LiveFact } from '../../stages/types';
 import { Badge, Tip } from '../../ui';
-import type { PlayerSummary } from '../api';
+import type { PlayerSummary, StageSummary, TeamSummary } from '../api';
 import s from '../admin.module.css';
 
 export function hueFor(text: string): number {
@@ -25,6 +25,32 @@ export function Avatar({ name, size = 'md', presence }: { name: string; size?: '
 
 export function presenceOf(p: PlayerSummary): 'on' | 'idle' | 'off' {
   return p.active ? 'on' : p.online ? 'idle' : 'off';
+}
+
+/** What a player is doing right now, in words: "on “Click it”", "on the board", "offline". */
+export function whereIs(p: PlayerSummary, stages: Pick<StageSummary, 'id' | 'title'>[]): string {
+  if (!p.online) return p.startedAt ? `offline · seen ${fmtAgo(p.lastSeenAt)}` : 'hasn’t signed in';
+  if (!p.active) return 'tab in the background';
+  if (!p.viewingStageId) return 'on the board';
+  const st = stages.find((x) => x.id === p.viewingStageId);
+  return st ? `on “${st.title}”` : 'on a stage';
+}
+
+export function TeamStatus({ t, totalStages }: { t: TeamSummary; totalStages: number }) {
+  if (t.completedAt) return <Badge tone="success">Finished</Badge>;
+  if (!t.memberIds.length) return <Badge>No players</Badge>;
+  if (!t.gateOpen) return <Badge tone="warning">Waiting for everyone to sign in</Badge>;
+  if (!t.unlockedAt) return <Badge>Not started</Badge>;
+  if (totalStages === 0) return <Badge>No live stages</Badge>;
+  return (
+    <Badge tone="accent" dot>
+      In progress
+    </Badge>
+  );
+}
+
+export function TestBadge({ t }: { t: Pick<TeamSummary, 'isTest'> }) {
+  return t.isTest ? <Badge tone="info">Playtest</Badge> : null;
 }
 
 export function PlayerStatus({ p, totalStages }: { p: PlayerSummary; totalStages: number }) {
@@ -84,10 +110,10 @@ export function PageHeader({
   );
 }
 
-export function LiveFacts({ type, live, now }: { type: string; live: unknown; now: number }) {
+export function LiveFacts({ type, live, now, names }: { type: string; live: unknown; now: number; names?: (playerId: string) => string }) {
   const mod = stageModule(type);
   if (!live || !mod?.describeLive) return null;
-  const facts: LiveFact[] = mod.describeLive(live, now);
+  const facts: LiveFact[] = mod.describeLive(live, now, names);
   if (!facts.length) return null;
   return (
     <div className={s.facts}>

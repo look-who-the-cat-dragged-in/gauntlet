@@ -21,7 +21,10 @@ export interface ClickerView {
   persist: boolean;
   label: string;
   size: Partial<ClickerSize>;
+  /** Team total. */
   count: number;
+  /** This player's own clicks. */
+  mine: number;
 }
 
 export default defineStage<ClickerPublic, ClickerSecret, ClickerView>({
@@ -51,11 +54,21 @@ export default defineStage<ClickerPublic, ClickerSecret, ClickerView>({
       }),
     },
   ],
-  describeLive(live: { count?: number; sessions?: number }) {
-    return [
+  describeLive(live: { count?: number; sessions?: number; members?: Record<string, number> }, _now, names) {
+    const facts = [
       { label: 'Clicks', value: (live.count ?? 0).toLocaleString('en-US') },
       { label: 'Visits', value: String(live.sessions ?? 0) },
     ];
+    const split = Object.entries(live.members ?? {});
+    if (split.length > 1 && names) facts.push({ label: 'Split', value: split.map(([id, n]) => `${names(id)} ${n.toLocaleString('en-US')}`).join(' · ') });
+    return facts;
+  },
+  coop: 'Both can click at once — the clicks add up.',
+  estimate({ public: p }) {
+    // A moving button takes ~0.5 s per click to chase; random small sizes slow it down.
+    const perSec = p.size?.vary ? 1.6 : 2;
+    const minutes = p.target / perSec / 60;
+    return { minutes, high: minutes * 1.3, splittable: true, basis: `${p.target.toLocaleString('en-US')} clicks at ~${perSec}/s` };
   },
   Player: lazy(() => import('./Player')),
   Editor: lazy(() => import('./Editor')),

@@ -34,12 +34,13 @@ export class LocalDb {
 
   private constructor(readonly pg: PGlite) {}
 
-  static async create(dataDir?: string): Promise<LocalDb> {
+  static async create(dataDir?: string, opts: { migrate?: boolean } = {}): Promise<LocalDb> {
     const options = { extensions: { pgcrypto } };
     const pg = dataDir ? new PGlite(dataDir, options) : new PGlite(options);
     await pg.waitReady;
     const db = new LocalDb(pg);
-    await db.migrate();
+    // `migrate: false` gives an empty database (the upgrade tests install an old schema first).
+    if (opts.migrate !== false) await db.migrate();
     return db;
   }
 

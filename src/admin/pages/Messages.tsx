@@ -26,7 +26,7 @@ export function Messages() {
     <>
       <PageHeader
         title="Messages"
-        description="Hints, notes and taunts. They pop up on the player’s screen the next time they look — usually within seconds if they’re playing."
+        description="Hints, notes and taunts — sent by you, or fired by a stage’s scripted messages. They pop up on the player’s screen within seconds if they’re playing."
         actions={
           <Button variant="primary" icon={<Send />} onClick={() => setCompose(true)} disabled={!d.players.length}>
             New message
@@ -57,7 +57,9 @@ export function Messages() {
                   <Markdown text={m.body} />
                   <div className={s.msgMeta}>
                     <b style={{ color: 'var(--text)' }}>{p?.displayName ?? 'Deleted player'}</b>
+                    {p && <span>{d.teams.find((t) => t.id === p.teamId)?.name}</span>}
                     <Badge tone={m.kind === 'hint' ? 'accent' : m.kind === 'taunt' ? 'danger' : 'info'}>{m.kind}</Badge>
+                    {m.scripted && <Badge>scripted</Badge>}
                     {st && <span>pinned to {st.title}</span>}
                     <span>sent {fmtAgo(m.createdAt, now)}</span>
                     <span>{m.seenAt ? `seen ${fmtAgo(m.seenAt, now)}` : 'not seen yet'}</span>
@@ -69,7 +71,7 @@ export function Messages() {
           })
         )}
       </Card>
-      <ComposeMessage open={compose} onOpenChange={setCompose} players={d.players} stages={d.stages} />
+      <ComposeMessage open={compose} onOpenChange={setCompose} dash={d} />
     </>
   );
 }

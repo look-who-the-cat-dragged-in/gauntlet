@@ -9,23 +9,31 @@ import s from './clicker.module.css';
 interface Start extends ActResult {
   session?: string;
   seed?: number;
+  /** Team total. */
   count?: number;
+  /** This player's own clicks (their button sequence index). */
+  mine?: number;
 }
 interface Batch extends ActResult {
   count?: number;
+  mine?: number;
 }
 
 type Click = [number, number, number, number];
 
 const FLUSH_MS = 700;
 const MAX_BATCH = 60;
+/** How often to pick up a teammate's clicks while you're idle. */
+const TEAM_POLL_MS = 4_000;
 
 export default function ClickerPlayer({ stage, view, act, complete }: PlayerStageProps<ClickerView>) {
   const toast = useToast();
   const arena = useRef<HTMLDivElement>(null);
   const [dims, setDims] = useState<{ w: number; h: number } | null>(null);
   const [session, setSession] = useState<{ id: string; seed: number } | null>(null);
+  // `confirmed` counts this player's own accepted clicks; `others` is everyone else's.
   const [confirmed, setConfirmed] = useState(0);
+  const [others, setOthers] = useState(Math.max(0, (view.count ?? 0) - (view.mine ?? 0)));
   const [moved, setMoved] = useState(false);
   const [ripples, setRipples] = useState<{ id: number; x: number; y: number; size: number }[]>([]);
   const queue = useRef<Click[]>([]);
@@ -34,8 +42,15 @@ export default function ClickerPlayer({ stage, view, act, complete }: PlayerStag
   const rippleId = useRef(0);
   const [pending, setPending] = useState(0);
 
-  const count = confirmed + pending;
+  const mineNext = confirmed + pending;
+  const count = others + mineNext;
   const target = view.target;
+  const adopt = (r: { count?: number; mine?: number }) => {
+    if (typeof r.mine === 'number') {
+      setConfirmed(r.mine);
+      if (typeof r.count === 'number') setOthers(Math.max(0, r.count - r.mine));
+    }
+  };
 
   const start = useCallback(async () => {
     setMoved(false);
@@ -44,7 +59,8 @@ export default function ClickerPlayer({ stage, view, act, complete }: PlayerStag
     const r = await act<Start>('start');
     if (r.ok && r.session && r.seed) {
       setSession({ id: r.session, seed: r.seed });
-      setConfirmed(r.count ?? 0);
+      setConfirmed(r.mine ?? 0);
+      setOthers(Math.max(0, (r.count ?? 0) - (r.mine ?? 0)));
     }
   }, [act]);
 
@@ -72,7 +88,8 @@ export default function ClickerPlayer({ stage, view, act, complete }: PlayerStag
       if (r.ok) {
         queue.current = queue.current.slice(batch.length);
         setPending(queue.current.length);
-        setConfirmed(r.count ?? startAt + batch.length);
+        setConfirmed(r.mine ?? startAt + batch.length);
+        if (typeof r.count === 'number' && typeof r.mine === 'number') setOthers(Math.max(0, r.count - r.mine));
         if (r.solved) {
           solvedRef.current = true;
           window.setTimeout(complete, 500);
@@ -83,7 +100,7 @@ export default function ClickerPlayer({ stage, view, act, complete }: PlayerStag
         // The server disagreed (too fast, a missed click, or out of sync): adopt its count.
         queue.current = [];
         setPending(0);
-        setConfirmed(r.count ?? startAt);
+        adopt(r);
         if (r.error === 'too_fast') toast({ title: 'Whoa there', body: 'Those clicks came in faster than humanly possible and didn’t count.', tone: 'error' });
       }
     } catch {
@@ -98,7 +115,23 @@ export default function ClickerPlayer({ stage, view, act, complete }: PlayerStag
     return () => window.clearInterval(id);
   }, [flush]);
 
-  const rect = session && dims ? clickRect(session.seed, count, dims.w, dims.h, view.size) : null;
+  // A teammate may be clicking too: keep their share of the counter fresh.
+  useEffect(() => {
+    const id = window.setInterval(async () => {
+      if (inflight.current || queue.current.length || solvedRef.current || document.visibilityState !== 'visible') return;
+      try {
+        const r = await act<Batch>('status');
+        if (r.ok && !inflight.current && !queue.current.length) adopt(r);
+      } catch {
+        /* ignore */
+      }
+    }, TEAM_POLL_MS);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [act]);
+
+  // The button position follows *this* player's own click index.
+  const rect = session && dims ? clickRect(session.seed, mineNext, dims.w, dims.h, view.size) : null;
 
   const onClick = (e: MouseEvent<HTMLButtonElement>) => {
     // Synthetic clicks (element.click(), dispatched events) and keyboard
@@ -129,6 +162,7 @@ export default function ClickerPlayer({ stage, view, act, complete }: PlayerStag
           <div className={s.count} aria-live="off">
             {fmtInt(count)} <small>/ {fmtInt(target)}</small>
           </div>
+          {others > 0 && <div className={s.share}>you: {fmtInt(mineNext)} · team: {fmtInt(others)}</div>}
           <div className={s.progress}>
             <div className={s.fill} style={{ width: `${pct}%` }} />
           </div>
@@ -155,7 +189,7 @@ export default function ClickerPlayer({ stage, view, act, complete }: PlayerStag
           <div className={s.cover}>
             <div className={s.coverInner}>
               <div className={s.coverTitle}>Open in another tab</div>
-              <p className={s.coverBody}>This stage was started somewhere else. Only one place can count clicks at a time.</p>
+              <p className={s.coverBody}>You opened this somewhere else. Each person can count clicks in one place at a time (your teammate’s clicks still add up).</p>
               <Button variant="primary" onClick={() => void start()}>
                 Use this tab
               </Button>

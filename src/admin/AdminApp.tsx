@@ -17,6 +17,8 @@ import { Players } from './pages/Players';
 import { SettingsPage } from './pages/Settings';
 import { StageEditor } from './pages/StageEditor';
 import { Stages } from './pages/Stages';
+import { TeamDetailPage } from './pages/TeamDetail';
+import { Teams } from './pages/Teams';
 import { useAdminTheme } from './theme';
 import s from './admin.module.css';
 
@@ -74,6 +76,8 @@ function Gate({ theme, setTheme }: { theme: ReturnType<typeof useAdminTheme>[0];
         <Route index element={<Overview />} />
         <Route path="stages" element={<Stages />} />
         <Route path="stages/:id" element={<StageEditor />} />
+        <Route path="teams" element={<Teams />} />
+        <Route path="teams/:id" element={<TeamDetailPage />} />
         <Route path="players" element={<Players />} />
         <Route path="players/:id" element={<PlayerDetailPage />} />
         <Route path="messages" element={<Messages />} />

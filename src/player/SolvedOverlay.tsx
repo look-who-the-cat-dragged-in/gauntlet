@@ -4,7 +4,7 @@ import { fmtDuration } from '../lib/format';
 import { Button } from '../ui';
 import s from './player.module.css';
 
-export function SolvedOverlay({ seconds, onContinue, preview }: { seconds: number | null; onContinue: () => void; preview: boolean }) {
+export function SolvedOverlay({ seconds, onContinue, preview, toBoard = false }: { seconds: number | null; onContinue: () => void; preview: boolean; toBoard?: boolean }) {
   const btn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const t = window.setTimeout(() => btn.current?.focus(), 900);
@@ -25,7 +25,7 @@ export function SolvedOverlay({ seconds, onContinue, preview }: { seconds: numbe
         )}
         <div className={s.solvedActions}>
           <Button ref={btn} variant="primary" size="lg" iconRight={<ArrowRight />} onClick={onContinue}>
-            {preview ? 'Finish preview' : 'Next stage'}
+            {preview ? 'Finish preview' : toBoard ? 'Back to the board' : 'Next stage'}
           </Button>
         </div>
       </div>

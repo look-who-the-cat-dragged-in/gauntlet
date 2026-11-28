@@ -122,5 +122,5 @@
   color: var(--danger);
 }
 .broken {
-  animation: shake 420ms var(--ease);
+  animation: global(shake) 420ms var(--ease);
 }

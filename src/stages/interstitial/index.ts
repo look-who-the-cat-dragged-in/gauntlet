@@ -54,6 +54,9 @@ export default defineStage<InterstitialPublic, Record<string, never>, Interstiti
       config: make('', '', 'calm'),
     },
   ],
+  estimate() {
+    return { minutes: 0.3, basis: 'a quick read' };
+  },
   Player: lazy(() => import('./Player')),
   Editor: lazy(() => import('./Editor')),
   summarize({ public: p }) {

@@ -13,6 +13,15 @@ export function PlayerApp() {
   const [ended, setEnded] = useState<string | null>(null);
 
   useEffect(() => {
+    // Easter egg for anyone poking around in the dev tools.
+    if (!(window as { __quacked?: boolean }).__quacked) {
+      (window as { __quacked?: boolean }).__quacked = true;
+      console.log(
+        '%c🦆 Quack.%c\nThe answers aren’t in here — they live in the database and never come down the wire.\nNice try though. Back to the puzzles.',
+        'font-size:20px;font-weight:700',
+        'font-size:12px;color:#877f71',
+      );
+    }
     document.documentElement.dataset.surface = 'player';
     document.documentElement.removeAttribute('data-mode');
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#0f0e0c');

@@ -154,3 +154,9 @@
   color: var(--text-2);
   font-size: 14.5px;
 }
+.share {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}

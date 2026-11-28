@@ -1,33 +1,94 @@
+import { Copy, MapPin, Navigation } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { mediaUrl } from '../lib/backend';
 import { fmtDuration, secondsBetween } from '../lib/format';
-import { Markdown } from '../ui';
+import { Button, Markdown, useToast } from '../ui';
+import type { Board, CompleteInfo, Finale } from './api';
 import s from './player.module.css';
 
-interface Props {
-  title: string;
-  body: string;
-  image: string | null;
-  startedAt: string | null;
-  completedAt: string | null;
+/** 38.2611 → 38°15'40.0"N — the format Google Maps shows under a dropped pin. */
+export function toDms(value: number, axis: 'lat' | 'lng'): string {
+  const hemi = axis === 'lat' ? (value >= 0 ? 'N' : 'S') : value >= 0 ? 'E' : 'W';
+  const abs = Math.abs(value);
+  let d = Math.floor(abs);
+  let m = Math.floor((abs - d) * 60);
+  let sec = Math.round(((abs - d) * 60 - m) * 600) / 10;
+  if (sec >= 60) {
+    sec = 0;
+    m += 1;
+  }
+  if (m >= 60) {
+    m = 0;
+    d += 1;
+  }
+  return `${d}°${String(m).padStart(2, '0')}'${sec.toFixed(1).padStart(4, '0')}"${hemi}`;
 }
 
-export function Completion({ title, body, image, startedAt, completedAt }: Props) {
+export function Completion({ title, body, image, startedAt, completedAt, finale, board, teamName }: CompleteInfo & { board?: Board | null; teamName?: string }) {
   const total = secondsBetween(startedAt, completedAt ?? undefined);
+  // Who did what: a little scoreboard for the bragging rights.
+  const tally = new Map<string, number>();
+  for (const item of board?.items ?? []) if (item.solved && item.solvedBy && item.solvedBy !== 'gm') tally.set(item.solvedBy, (tally.get(item.solvedBy) ?? 0) + 1);
+  const scores = [...tally.entries()].sort((a, b) => b[1] - a[1]);
+
   return (
     <div className={s.complete}>
       <Confetti />
       <div className={s.completeInner}>
-        <div className={s.completeEyebrow}>The end</div>
+        <div className={s.completeEyebrow}>{teamName ? `${teamName} · the end` : 'The end'}</div>
         <h1 className={s.completeTitle}>{title}</h1>
         <Markdown className={s.completeBody} text={body} />
+        {finale && <FinaleCard finale={finale} />}
         {image && <img className={s.completeImage} src={mediaUrl(image)} alt="" />}
-        {total != null && (
+        {(total != null || scores.length > 1) && (
           <div className={s.completeStats}>
-            <div>
-              <b>{fmtDuration(total)}</b>start to finish
-            </div>
+            {total != null && (
+              <div>
+                <b>{fmtDuration(total)}</b>start to finish
+              </div>
+            )}
+            {scores.length > 1 &&
+              scores.map(([name, n]) => (
+                <div key={name}>
+                  <b>{n}</b>solved by {name}
+                </div>
+              ))}
           </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FinaleCard({ finale }: { finale: Finale }) {
+  const toast = useToast();
+  const decimal = `${finale.lat.toFixed(6)}, ${finale.lng.toFixed(6)}`;
+  const dms = `${toDms(finale.lat, 'lat')} ${toDms(finale.lng, 'lng')}`;
+  const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${finale.lat},${finale.lng}`)}`;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(decimal);
+      toast({ title: 'Copied', body: 'Paste it into Google Maps.', tone: 'success' });
+    } catch {
+      toast({ title: 'Couldn’t copy', body: decimal, tone: 'info' });
+    }
+  };
+  return (
+    <div className={s.finale}>
+      <div className={s.finaleKicker}>
+        <MapPin /> {finale.label || 'Your prize is here'}
+      </div>
+      <div className={s.finaleCoords}>{decimal}</div>
+      <div className={s.finaleDms}>{dms}</div>
+      {finale.note && <Markdown className={s.finaleNote} text={finale.note} />}
+      <div className={s.finaleActions}>
+        <Button icon={<Copy />} onClick={copy}>
+          Copy coordinates
+        </Button>
+        {finale.mapLink && (
+          <a className={s.finaleLink} href={maps} target="_blank" rel="noreferrer">
+            <Navigation /> Open in Google Maps
+          </a>
         )}
       </div>
     </div>

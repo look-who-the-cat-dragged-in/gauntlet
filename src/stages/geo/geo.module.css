@@ -1,0 +1,87 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mapCard {
+  position: relative;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.map {
+  width: 100%;
+  background: var(--surface-2);
+  z-index: 0;
+}
+.map :global(.leaflet-container) {
+  font-family: var(--font-sans);
+}
+.layerBtn {
+  all: unset;
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(15, 14, 12, 0.82);
+  color: #f4efe4;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+.layerBtn svg {
+  width: 15px;
+  height: 15px;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.msg {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  color: var(--text-2);
+}
+.msg svg {
+  width: 16px;
+  height: 16px;
+}
+.good {
+  color: var(--success);
+}
+.bad {
+  color: var(--danger);
+}
+.wait {
+  color: var(--warning);
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  font-size: 13.5px;
+  color: var(--text-3);
+}
+.meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.meta svg {
+  width: 14px;
+  height: 14px;
+}
+.meta b {
+  color: var(--text);
+}

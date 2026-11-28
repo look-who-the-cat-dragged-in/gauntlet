@@ -2,6 +2,7 @@ import { KeyRound } from 'lucide-react';
 import { lazy } from 'react';
 import { fmtDuration } from '../../lib/format';
 import { defineStage } from '../types';
+import { crackOdds } from './odds';
 
 export interface PasscodeTier {
   digits: number;
@@ -88,6 +89,13 @@ export default defineStage<PasscodePublic, PasscodeSecret, PasscodeView>({
     if (live.active && live.expiresAt) facts.push({ label: live.mode === 'fixed' ? 'Re-rolls in' : 'Round ends in', value: fmtDuration((live.expiresAt - now) / 1000) });
     facts.push({ label: 'Rounds', value: String(live.rounds ?? 0) });
     return facts;
+  },
+  estimate({ public: p, secret: s }) {
+    const perMin = Math.max(1, s.attemptsPerMinute ?? 30);
+    const options = p.mode === 'choice' ? p.tiers : [{ digits: p.digits, seconds: p.intervalSeconds }];
+    const best = Math.min(...options.map((t) => crackOdds(t.digits, t.seconds, perMin).expectedSeconds));
+    if (!Number.isFinite(best)) return { minutes: 100000, basis: 'can’t be cracked at this pace' };
+    return { minutes: best / 60, high: (best / 60) * 2.3, basis: `brute force at ${perMin}/min (shared by the team)` };
   },
   Player: lazy(() => import('./Player')),
   Editor: lazy(() => import('./Editor')),

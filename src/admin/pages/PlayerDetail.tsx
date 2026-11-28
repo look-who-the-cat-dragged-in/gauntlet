@@ -1,19 +1,19 @@
-import { Ellipsis, KeyRound, LogOut, Pencil, RotateCcw, Send, SkipForward, Smartphone, Trash2, Undo2 } from 'lucide-react';
+import { ArrowRightLeft, Ellipsis, KeyRound, LogOut, Pencil, Send, Smartphone, Trash2, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ADMIN_PATH } from '../../config';
-import { describeDevice, fmtAgo, fmtDateTime, fmtDuration, secondsBetween } from '../../lib/format';
+import { describeDevice, fmtAgo, fmtDateTime, fmtDuration } from '../../lib/format';
 import { useNow } from '../../lib/hooks';
-import { Markdown } from '../../ui';
-import { Badge, Button, CardSection, CenteredSpinner, ConfirmDialog, Dialog, EmptyState, Field, IconButton, Input, Menu, Stack, TextArea } from '../../ui';
-import { adminApi, describeError, useDashboard, useGmMutation, usePlayer, type PlayerDetail, type TimelineRow } from '../api';
+import { Badge, Button, CardSection, CenteredSpinner, ConfirmDialog, Dialog, EmptyState, Field, IconButton, Input, Markdown, Menu, Select, Stack, TextArea } from '../../ui';
+import { adminApi, describeError, useDashboard, useGmMutation, usePlayer, type PlayerDetail } from '../api';
 import { ActivityFeed, stageLink } from '../components/ActivityFeed';
-import { Avatar, LiveFacts, PageHeader, PlayerStatus, presenceOf, StageIcon, Tile } from '../components/bits';
+import { Avatar, PageHeader, presenceOf, StageIcon, TestBadge, Tile, whereIs } from '../components/bits';
 import { ComposeMessage } from '../components/ComposeMessage';
-import { randomKey } from './Players';
+import { KeyInput } from '../components/NewPlayerDialog';
+import { teamLink } from './Teams';
 import s from '../admin.module.css';
 
-type Dialogs = 'edit' | 'key' | 'reset' | 'delete' | 'signout' | 'message' | null;
+type Dialogs = 'edit' | 'key' | 'move' | 'delete' | 'signout' | 'message' | null;
 
 export function PlayerDetailPage() {
   const { id = '' } = useParams();
@@ -24,32 +24,44 @@ export function PlayerDetailPage() {
   const [dialog, setDialog] = useState<Dialogs>(null);
 
   const signOut = useGmMutation(adminApi.signOutPlayer, { success: (r) => (r.count ? 'Signed out of every device' : 'They weren’t signed in anywhere') });
-  const reset = useGmMutation(adminApi.resetPlayer, { success: 'Progress reset — they’ll start from stage 1' });
   const remove = useGmMutation(adminApi.deletePlayer, { success: 'Player deleted' });
-  const setSolved = useGmMutation(adminApi.setSolved);
-  const resetStage = useGmMutation(adminApi.resetStageProgress, { success: 'Stage reset for this player' });
   const delMsg = useGmMutation(adminApi.deleteMessage, { success: 'Message deleted' });
 
-  if (q.error) return <EmptyState title="Player not found" body={describeError(q.error)} action={<Button onClick={() => navigate(`/${ADMIN_PATH}/players`)}>Back to players</Button>} />;
+  if (q.error) return <EmptyState title="Player not found" body={describeError(q.error)} action={<Button onClick={() => navigate(`/${ADMIN_PATH}/teams`)}>Back to teams</Button>} />;
   if (!q.data || !dash.data) return <CenteredSpinner />;
   const p = q.data;
   const d = dash.data;
   const total = d.stages.filter((x) => x.enabled).length;
-  const current = p.timeline.find((t) => t.stageId === p.currentStageId);
-  const stageTitle = (sid: string | null) => p.timeline.find((t) => t.stageId === sid)?.title ?? 'a deleted stage';
+  const stageTitle = (sid: string | null) => d.stages.find((x) => x.id === sid)?.title ?? 'a deleted stage';
+  const mates = d.players.filter((x) => x.teamId === p.teamId && x.id !== p.id);
 
   return (
     <>
       <PageHeader
-        back={{ to: `/${ADMIN_PATH}/players`, label: 'Players' }}
+        back={{ to: teamLink(p.teamId), label: p.team.name }}
         title={
           <>
             <Avatar name={p.displayName} presence={presenceOf(p)} />
             {p.displayName}
-            <PlayerStatus p={p} totalStages={total} />
+            {p.active ? (
+              <Badge tone="success" dot live>
+                Playing now
+              </Badge>
+            ) : p.online ? (
+              <Badge tone="warning" dot>
+                Tab in background
+              </Badge>
+            ) : !p.startedAt ? (
+              <Badge>Hasn’t signed in</Badge>
+            ) : null}
           </>
         }
-        description={`@${p.username} · added ${fmtAgo(p.createdAt, now)}`}
+        description={
+          <>
+            @{p.username} · on <Link to={teamLink(p.teamId)}>{p.team.name}</Link> <TestBadge t={p.team} />
+            {mates.length ? ` with ${mates.map((m) => m.displayName).join(' & ')}` : ''} · {whereIs(p, d.stages)}
+          </>
+        }
         actions={
           <>
             <Button icon={<Send />} onClick={() => setDialog('message')}>
@@ -60,9 +72,9 @@ export function PlayerDetailPage() {
               items={[
                 { label: 'Edit name & username', icon: <Pencil />, onSelect: () => setDialog('edit') },
                 { label: 'Change key', icon: <KeyRound />, onSelect: () => setDialog('key') },
+                { label: 'Move to another team', icon: <ArrowRightLeft />, onSelect: () => setDialog('move') },
                 { label: 'Sign out everywhere', icon: <LogOut />, onSelect: () => setDialog('signout') },
                 { separator: true },
-                { label: 'Reset all progress…', icon: <RotateCcw />, danger: true, onSelect: () => setDialog('reset') },
                 { label: 'Delete player…', icon: <Trash2 />, danger: true, onSelect: () => setDialog('delete') },
               ]}
             />
@@ -71,23 +83,54 @@ export function PlayerDetailPage() {
       />
 
       <div className={s.tiles}>
-        <Tile label="Progress" value={`${p.solvedCount} / ${total}`} sub={p.completedAt ? `Finished ${fmtDateTime(p.completedAt)}` : current ? `On ${current.number}. ${current.title}` : '—'} />
-        <Tile
-          label="On this stage"
-          value={current?.firstSeenAt && !p.completedAt ? fmtDuration(secondsBetween(current.firstSeenAt, now), { precise: true }) : '—'}
-          sub={current ? `${current.attempts.toLocaleString('en-US')} tries so far` : undefined}
-        />
-        <Tile label="Since first sign-in" value={fmtDuration(secondsBetween(p.startedAt, p.completedAt ?? now))} sub={p.startedAt ? fmtDateTime(p.startedAt) : 'Not started'} />
-        <Tile label="Active time" value={fmtDuration(p.activeSeconds)} sub="with the game open and visible" />
+        <Tile icon={<Users />} label="Team progress" value={`${p.team.solvedCount} / ${total}`} sub={p.team.completedAt ? `Finished ${fmtDateTime(p.team.completedAt)}` : p.team.gateOpen ? 'In progress' : 'Waiting for everyone'} />
+        <Tile label="Solved by them" value={p.solvedByThem} sub={mates.length ? `of the team’s ${p.team.solvedCount}` : undefined} />
+        <Tile label="Their screen time" value={fmtDuration(p.activeSeconds)} sub="with a challenge open and visible" />
+        <Tile label="Last seen" value={p.online ? 'Now' : fmtAgo(p.lastSeenAt, now)} sub={p.startedAt ? `First sign-in ${fmtDateTime(p.startedAt)}` : 'Never signed in'} />
       </div>
 
       <Stack gap={20}>
-        <CardSection title="Stages" description="In the current order. Times run from the moment they first opened a stage to the moment they solved it.">
-          <Timeline p={p} now={now} onSolved={(sid, v) => setSolved.mutate([p.id, sid, v])} onReset={(sid) => resetStage.mutate([p.id, sid])} />
+        <CardSection title="What they’ve worked on" description="Their own share of each challenge: when they first opened it, how long they had it open, and their tries.">
+          {p.stages.length === 0 ? (
+            <p style={{ fontSize: 13, color: 'var(--text-3)' }}>Nothing yet.</p>
+          ) : (
+            <div className={s.tableWrap}>
+              <table className={s.table}>
+                <thead>
+                  <tr>
+                    <th>Stage</th>
+                    <th>First opened</th>
+                    <th>Time on it</th>
+                    <th>Tries</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {p.stages.map((r) => (
+                    <tr key={r.stageId}>
+                      <td>
+                        <Link to={stageLink(r.stageId)} className={s.cellStage}>
+                          <StageIcon type={r.type} size="sm" />
+                          <span>
+                            {r.number != null ? `${r.number}. ` : ''}
+                            {r.title}
+                          </span>
+                        </Link>
+                      </td>
+                      <td className={s.nowrap}>{fmtDateTime(r.firstOpenedAt)}</td>
+                      <td className={s.nowrap}>{r.activeSeconds ? fmtDuration(r.activeSeconds) : '—'}</td>
+                      <td className={s.nowrap}>{r.attempts ? r.attempts.toLocaleString('en-US') : '—'}</td>
+                      <td>{r.solvedByThem && <Badge tone="success">Solved it</Badge>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </CardSection>
 
         <div className={s.split}>
-          <CardSection title="Activity" description="Every guess, run and sign-in.">
+          <CardSection title="Activity" description="Everything they did.">
             <ActivityFeed events={p.events} playerName={() => p.displayName} stageTitle={stageTitle} showPlayer={false} limit={80} />
           </CardSection>
           <Stack gap={16}>
@@ -102,6 +145,7 @@ export function PlayerDetailPage() {
                         <Markdown text={m.body} />
                         <div className={s.msgMeta}>
                           <Badge tone={m.kind === 'hint' ? 'accent' : m.kind === 'taunt' ? 'danger' : 'info'}>{m.kind}</Badge>
+                          {m.scripted && <Badge>scripted</Badge>}
                           {m.stageId && <span>on {stageTitle(m.stageId)}</span>}
                           <span>{fmtAgo(m.createdAt, now)}</span>
                           <span>{m.seenAt ? `Seen ${fmtAgo(m.seenAt, now)}` : 'Not seen yet'}</span>
@@ -113,7 +157,7 @@ export function PlayerDetailPage() {
                 </div>
               )}
             </CardSection>
-            <CardSection title="Devices" icon={<Smartphone />} description="Sign-ins, newest first. More than one recent device can mean they shared their key.">
+            <CardSection title="Devices" icon={<Smartphone />} description="Sign-ins, newest first. Each person can be signed in on one device at a time.">
               {p.sessions.length === 0 ? (
                 <p style={{ fontSize: 13, color: 'var(--text-3)' }}>Never signed in.</p>
               ) : (
@@ -141,37 +185,29 @@ export function PlayerDetailPage() {
         </div>
       </Stack>
 
-      <ComposeMessage open={dialog === 'message'} onOpenChange={(o) => setDialog(o ? 'message' : null)} players={d.players} stages={d.stages} initialPlayer={p.id} />
+      <ComposeMessage open={dialog === 'message'} onOpenChange={(o) => setDialog(o ? 'message' : null)} dash={d} initialPlayer={p.id} />
       <EditDialog open={dialog === 'edit'} onOpenChange={(o) => setDialog(o ? 'edit' : null)} p={p} />
       <KeyDialog open={dialog === 'key'} onOpenChange={(o) => setDialog(o ? 'key' : null)} p={p} />
+      <MoveDialog open={dialog === 'move'} onOpenChange={(o) => setDialog(o ? 'move' : null)} p={p} teams={d.teams} />
       <ConfirmDialog
         open={dialog === 'signout'}
         onOpenChange={(o) => setDialog(o ? 'signout' : null)}
         tone="neutral"
         title={`Sign ${p.displayName} out?`}
-        body="Every device they’re signed in on is signed out. Their progress is untouched."
+        body="Their device is signed out. The team’s progress is untouched."
         confirmLabel="Sign out"
         onConfirm={() => signOut.mutateAsync([p.id])}
-      />
-      <ConfirmDialog
-        open={dialog === 'reset'}
-        onOpenChange={(o) => setDialog(o ? 'reset' : null)}
-        title={`Reset all of ${p.displayName}’s progress?`}
-        body="Every solve, timer, counter and best score is wiped and they start again from the first stage. Messages and sign-in history are kept."
-        requireText={p.username}
-        confirmLabel="Reset progress"
-        onConfirm={() => reset.mutateAsync([p.id])}
       />
       <ConfirmDialog
         open={dialog === 'delete'}
         onOpenChange={(o) => setDialog(o ? 'delete' : null)}
         title={`Delete ${p.displayName}?`}
-        body="Their login, progress, messages and history are permanently deleted. This can’t be undone."
+        body="Their login, messages and history are permanently deleted. The team keeps its progress. This can’t be undone."
         requireText={p.username}
         confirmLabel="Delete forever"
         onConfirm={async () => {
           await remove.mutateAsync([p.id]);
-          navigate(`/${ADMIN_PATH}/players`);
+          navigate(teamLink(p.teamId));
         }}
       />
     </>
@@ -184,74 +220,6 @@ const END: Record<string, string> = {
   signed_out: 'signed out',
   expired: 'expired',
 };
-
-function Timeline({ p, now, onSolved, onReset }: { p: PlayerDetail; now: number; onSolved: (stageId: string, v: boolean) => void; onReset: (stageId: string) => void }) {
-  return (
-    <div className={s.tableWrap}>
-      <table className={s.table}>
-        <thead>
-          <tr>
-            <th>Stage</th>
-            <th>Status</th>
-            <th>Time to solve</th>
-            <th>Active</th>
-            <th>Tries</th>
-            <th>Live</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {p.timeline.map((t) => {
-            const isCurrent = t.stageId === p.currentStageId;
-            return (
-              <tr key={t.stageId} className={isCurrent ? s.current : !t.firstSeenAt ? s.locked : undefined}>
-                <td>
-                  <Link to={stageLink(t.stageId)} className={s.cellStage}>
-                    <StageIcon type={t.type} size="sm" />
-                    <span>
-                      {t.number != null ? `${t.number}. ` : ''}
-                      {t.title}
-                    </span>
-                  </Link>
-                </td>
-                <td className={s.nowrap}>
-                  <TimelineStatus t={t} isCurrent={isCurrent} />
-                </td>
-                <td className={s.nowrap}>
-                  {t.solvedAt ? fmtDuration(secondsBetween(t.firstSeenAt, t.solvedAt)) : isCurrent && t.firstSeenAt ? `${fmtDuration(secondsBetween(t.firstSeenAt, now))}…` : '—'}
-                </td>
-                <td className={s.nowrap}>{t.activeSeconds ? fmtDuration(t.activeSeconds) : '—'}</td>
-                <td className={s.nowrap}>{t.attempts ? t.attempts.toLocaleString('en-US') : '—'}</td>
-                <td>
-                  <LiveFacts type={t.type} live={t.live} now={now} />
-                </td>
-                <td>
-                  <Menu
-                    trigger={<IconButton label="Stage actions" icon={<Ellipsis />} size="sm" tooltip={false} />}
-                    items={[
-                      t.solvedAt
-                        ? { label: 'Mark unsolved', icon: <Undo2 />, onSelect: () => onSolved(t.stageId, false) }
-                        : { label: 'Skip — mark solved', icon: <SkipForward />, onSelect: () => onSolved(t.stageId, true) },
-                      { label: 'Reset this stage', icon: <RotateCcw />, onSelect: () => onReset(t.stageId), disabled: !t.firstSeenAt },
-                    ]}
-                  />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function TimelineStatus({ t, isCurrent }: { t: TimelineRow; isCurrent: boolean }) {
-  if (!t.enabled) return <Badge>Draft</Badge>;
-  if (t.solvedAt) return <Badge tone="success">{t.solvedBy === 'gm' ? 'Skipped' : 'Solved'}</Badge>;
-  if (isCurrent) return <Badge tone="accent" dot>Current</Badge>;
-  if (t.firstSeenAt) return <Badge tone="warning">Re-opened</Badge>;
-  return <Badge>Locked</Badge>;
-}
 
 function NotesCard({ p }: { p: PlayerDetail }) {
   const [notes, setNotes] = useState(p.gmNotes);
@@ -330,11 +298,47 @@ function KeyDialog({ open, onOpenChange, p }: { open: boolean; onOpenChange: (o:
         </>
       }
     >
-      <div style={{ display: 'flex', gap: 8 }}>
-        <Input value={key} onChange={(e) => setKey(e.target.value.toUpperCase())} mono autoFocus spellCheck={false} autoComplete="off" />
-        <Button onClick={() => setKey(randomKey())}>Random</Button>
-      </div>
+      <KeyInput value={key} onChange={setKey} autoFocus />
     </Dialog>
   );
 }
 
+function MoveDialog({ open, onOpenChange, p, teams }: { open: boolean; onOpenChange: (o: boolean) => void; p: PlayerDetail; teams: { id: string; name: string; isTest: boolean }[] }) {
+  const others = teams.filter((t) => t.id !== p.teamId);
+  const [pick, setPick] = useState('');
+  const move = useGmMutation(adminApi.movePlayer, { success: 'Moved' });
+  useEffect(() => {
+    if (open) setPick(others[0]?.id ?? '');
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Move ${p.displayName}`}
+      description="Progress belongs to teams: they’ll pick up wherever the new team is."
+      footer={
+        <>
+          <Button onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button variant="primary" disabled={!pick} loading={move.isPending} onClick={() => move.mutate([p.id, pick], { onSuccess: () => onOpenChange(false) })}>
+            Move
+          </Button>
+        </>
+      }
+    >
+      {others.length ? (
+        <Field label="New team">
+          <Select value={pick} onChange={(e) => setPick(e.target.value)}>
+            {others.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+                {t.isTest ? ' (playtest)' : ''}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      ) : (
+        <p style={{ fontSize: 14, color: 'var(--text-3)' }}>There’s no other team yet. Create one on the Teams page.</p>
+      )}
+    </Dialog>
+  );
+}

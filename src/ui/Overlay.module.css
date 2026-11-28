@@ -6,7 +6,7 @@
   background: var(--overlay);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
-  animation: fade-in var(--dur) var(--ease);
+  animation: global(fade-in) var(--dur) var(--ease);
 }
 .content {
   position: fixed;
@@ -87,7 +87,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
-  animation: pop-in var(--dur-fast) var(--ease-out);
+  animation: global(pop-in) var(--dur-fast) var(--ease-out);
   transform-origin: var(--radix-dropdown-menu-content-transform-origin, var(--radix-popover-content-transform-origin));
 }
 .popover {
@@ -159,7 +159,7 @@
   line-height: 1.3;
   max-width: 260px;
   box-shadow: var(--shadow);
-  animation: fade-in var(--dur-fast) var(--ease);
+  animation: global(fade-in) var(--dur-fast) var(--ease);
 }
 
 /* Confirm */

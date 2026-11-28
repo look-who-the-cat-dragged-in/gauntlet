@@ -18,7 +18,7 @@ async function soloStage(type: string, pub: object, secret: object = {}) {
   const username = `${type}${Math.floor(Math.random() * 1e6)}`;
   await f.createPlayer(username, 'KEY123');
   const token = await f.login(username, 'KEY123');
-  const st = await f.state(token);
+  const st = await f.state(token, s.id);
   expect(st.stage.id).toBe(s.id);
   const playerId = st.player.id as string;
   return { stage: s, token, view: st.stage.view, playerId };
@@ -65,7 +65,7 @@ describe('passcode', () => {
     );
     expect(view).toMatchObject({ mode: 'fixed', digits: 3, active: true });
     expect(JSON.stringify(view)).not.toMatch(/"code"/);
-    const live = (await f.admin('admin_player', { p_id: playerId })).timeline.find((t: any) => t.stageId === stage.id).live;
+    const live = (await f.admin('admin_team', { p_id: (await f.admin('admin_player', { p_id: playerId })).teamId })).timeline.find((t: any) => t.stageId === stage.id).live;
     expect(live.code).toMatch(/^\d{3}$/);
     const wrong = live.code === '000' ? '001' : '000';
     expect(await f.act(token, stage.id, 'guess', { code: '12' })).toMatchObject({ ok: false, error: 'format' });
@@ -73,16 +73,16 @@ describe('passcode', () => {
 
     // Jump past the interval: a new code appears.
     await f.db.sql(
-      `update game.progress set state = jsonb_set(state, '{anchor}', to_jsonb(extract(epoch from now()) - 3700)) where stage_id = $1`,
+      `update game.team_progress set state = jsonb_set(state, '{anchor}', to_jsonb(extract(epoch from now()) - 3700)) where stage_id = $1`,
       [stage.id],
     );
-    const live2 = (await f.admin('admin_player', { p_id: playerId })).timeline.find((t: any) => t.stageId === stage.id).live;
+    const live2 = (await f.admin('admin_team', { p_id: (await f.admin('admin_player', { p_id: playerId })).teamId })).timeline.find((t: any) => t.stageId === stage.id).live;
     expect(live2.attempts).toBe(0);
     expect(live2.rounds).toBe(2);
 
     for (let i = 0; i < 4; i++) await f.act(token, stage.id, 'guess', { code: live2.code === '999' ? '998' : '999' });
     expect(await f.act(token, stage.id, 'guess', { code: live2.code })).toMatchObject({ ok: false, error: 'rate_limited' });
-    await f.db.sql(`update game.progress set state = state || '{"rlStart": 0}'::jsonb where stage_id = $1`, [stage.id]);
+    await f.db.sql(`update game.team_progress set state = state || '{"rlStart": 0}'::jsonb where stage_id = $1`, [stage.id]);
     expect(await f.act(token, stage.id, 'guess', { code: live2.code })).toMatchObject({ solved: true });
   });
 
@@ -102,10 +102,10 @@ describe('passcode', () => {
     expect(await f.act(token, stage.id, 'guess', { code: '12' })).toMatchObject({ ok: false, error: 'no_round' });
     const chosen = await f.act(token, stage.id, 'choose', { tier: 0 });
     expect(chosen.state).toMatchObject({ active: true, digits: 2, tier: 0 });
-    await f.db.sql(`update game.progress set state = state || '{"expiresAt": 1}'::jsonb where stage_id = $1`, [stage.id]);
+    await f.db.sql(`update game.team_progress set state = state || '{"expiresAt": 1}'::jsonb where stage_id = $1`, [stage.id]);
     expect(await f.act(token, stage.id, 'guess', { code: '12' })).toMatchObject({ ok: false, error: 'no_round' });
     await f.act(token, stage.id, 'choose', { tier: 1 });
-    const live = (await f.admin('admin_player', { p_id: playerId })).timeline.find((t: any) => t.stageId === stage.id).live;
+    const live = (await f.admin('admin_team', { p_id: (await f.admin('admin_player', { p_id: playerId })).teamId })).timeline.find((t: any) => t.stageId === stage.id).live;
     expect(live.code).toMatch(/^\d{4}$/);
     expect(await f.act(token, stage.id, 'guess', { code: live.code })).toMatchObject({ solved: true });
   });
@@ -113,13 +113,17 @@ describe('passcode', () => {
 
 describe('coin flip', () => {
   it('flips server-side, enforces spacing, and solves on a streak', async () => {
-    const { stage, token } = await soloStage('coinflip', { streak: 2 }, { minIntervalMs: 200 });
+    const { stage, token, playerId } = await soloStage('coinflip', { streak: 2 }, { minIntervalMs: 200 });
     let streak = 0;
     let solved = false;
     let flips = 0;
     let lastTooFast = false;
     while (!solved && flips < 400) {
-      await f.db.sql(`update game.progress set state = state || '{"lastFlipAt": 0}'::jsonb where stage_id = $1`, [stage.id]);
+      // Each player's streak (and flip spacing) lives under state.members[<player>].
+      await f.db.sql(
+        `update game.team_progress set state = jsonb_set(state, array['members', $2, 'lastFlipAt'], '0'::jsonb) where stage_id = $1 and state ? 'members'`,
+        [stage.id, playerId],
+      );
       const r = await f.act(token, stage.id, 'flip', { call: 'H' });
       expect(r.ok).toBe(true);
       expect(['H', 'T']).toContain(r.result);
@@ -303,9 +307,9 @@ describe('word wall', () => {
   });
 
   it('uses a different keystream every time', async () => {
-    const { token } = await soloStage('wordwall', {}, { text: 'one two three', target: 2 });
-    const a = (await f.state(token)).stage.view;
-    const b = (await f.state(token)).stage.view;
+    const { token, stage } = await soloStage('wordwall', {}, { text: 'one two three', target: 2 });
+    const a = (await f.state(token, stage.id)).stage.view;
+    const b = (await f.state(token, stage.id)).stage.view;
     expect(a.d).not.toBe(b.d);
     expect(decodeWords(a.k, a.d)).toEqual(['one', 'two', 'three']);
     expect(decodeWords(b.k, b.d)).toEqual(['one', 'two', 'three']);

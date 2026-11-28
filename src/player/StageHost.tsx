@@ -1,4 +1,4 @@
-import { Eye } from 'lucide-react';
+import { Eye, Users } from 'lucide-react';
 import { Suspense, useEffect } from 'react';
 import { stageModule } from '../stages/registry';
 import type { ActResult } from '../stages/types';
@@ -12,11 +12,14 @@ export function StageHost({
   act,
   complete,
   preview,
+  teammatesHere = [],
 }: {
   stage: StageState;
   act: (action: string, payload?: unknown) => Promise<ActResult>;
   complete: () => void;
   preview: boolean;
+  /** Teammates who have this same challenge open right now. */
+  teammatesHere?: string[];
 }) {
   const mod = stageModule(stage.type);
 
@@ -49,6 +52,12 @@ export function StageHost({
             )}
           </div>
           <h1 className={s.title}>{stage.title}</h1>
+          {teammatesHere.length > 0 && (
+            <div className={s.alsoHere}>
+              <Users /> {teammatesHere.join(' & ')} {teammatesHere.length === 1 ? 'has' : 'have'} this open too
+              {mod.coop ? ` — ${mod.coop.charAt(0).toLowerCase()}${mod.coop.slice(1)}` : '. Maybe split up?'}
+            </div>
+          )}
           {body && <Markdown className={s.body} text={body} />}
           {stage.hints.length > 0 && (
             <div className={s.hintsRow}>

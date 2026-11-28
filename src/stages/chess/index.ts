@@ -45,6 +45,11 @@ export default defineStage<ChessPublic, Record<string, never>, ChessView>({
       }),
     },
   ],
+  estimate({ public: p }) {
+    const n = p.board?.pieces?.length ?? 4;
+    const minutes = 2 + 0.6 * n ** 1.5;
+    return { minutes, high: minutes * 2.5, rough: true, basis: `rough, for ${n} pieces` };
+  },
   Player: lazy(() => import('./Player')),
   Editor: lazy(() => import('./Editor')),
   summarize({ public: p }) {

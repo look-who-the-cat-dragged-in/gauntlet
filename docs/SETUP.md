@@ -83,8 +83,10 @@ Every push to `main` redeploys automatically. Changing a variable needs a re-run
 ## 3 · First run
 
 1. **Settings** — the game's title, tagline, the note under the sign-in form, and the finish screen.
-2. **Players → New player** — a username and a key for each person. Keys ignore capitals, spaces and dashes. Make a second player for whoever helps you playtest.
-3. **Stages → Add stage** — pick a type, configure it, hit **Preview** to play it exactly as a player would, then switch it **Live**. Drag to reorder.
+2. **Teams → New team** — one for the real players, and a **playtest** team for trial runs.
+3. **New player** — a username and a key for each person, on their team. Keys ignore capitals, spaces and dashes.
+4. **Stages → Add stage** — pick a type, configure it, hit **Preview** to play it exactly as a player would, then switch it **Live**. Drag to reorder. Check the **Time budget** at the top.
+5. **Settings → The finale** — drop the pin where the prize is.
 
 See [GAME_MASTER_GUIDE.md](GAME_MASTER_GUIDE.md) (or **Guide** inside the control panel) for everything else.
 
@@ -94,8 +96,11 @@ See [GAME_MASTER_GUIDE.md](GAME_MASTER_GUIDE.md) (or **Guide** inside the contro
 
 When new puzzle types or fixes are added to the code:
 
-1. Replace/commit the changed files and push (the site redeploys itself).
-2. Run the new `supabase/setup.sql` in the Supabase SQL Editor again. It only adds and replaces functions and never deletes data.
+1. Run `npm install` if `package.json` changed (the teams update added `leaflet`, for the map stages).
+2. Replace/commit the changed files and push (the site redeploys itself).
+3. Run the new `supabase/setup.sql` in the Supabase SQL Editor again. It only adds and replaces things and never deletes data.
+
+**Upgrading from the version before teams:** the same `setup.sql` migrates you. Every existing player is put on their own **playtest** team with their progress intact (the old table is kept as `game.progress_legacy`). Then create the real team and its players.
 
 ---
 
@@ -121,9 +126,9 @@ Open http://localhost:5173 for the game and http://localhost:5173/control for th
 
 Free GitHub Pages means a **public repository**. Anyone who finds it can read the code — including the control panel's code and address. That's OK by design:
 
-- No answers, codes, photos, stage content or stage order are ever in the code. They live only in Supabase.
+- No answers, codes, photos, stage content, stage order or prize location are ever in the code. They live only in Supabase.
 - The control panel is useless without your Supabase login.
-- Players can only ever fetch their current stage, and every guess is checked (and rate-limited) on the server.
+- Players can only ever fetch the stages their team can see right now (and the finale only once they've finished), and every guess is checked (and rate-limited) on the server.
 
 What someone *could* learn from the code is which **kinds** of puzzle exist. To keep even that hidden: never put real answers or hints in code or commit messages, give the repo a neutral name, and — if you want — host it from a separate GitHub account (the web address shows your username). A paid GitHub plan also allows Pages from a private repo.
 

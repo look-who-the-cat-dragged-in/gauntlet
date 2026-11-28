@@ -189,7 +189,7 @@
 .page {
   max-width: 1180px;
   margin: 0 auto;
-  animation: rise-in var(--dur-slow) var(--ease-out);
+  animation: global(rise-in) var(--dur-slow) var(--ease-out);
 }
 
 /* ---------- Page header ---------- */
@@ -786,7 +786,7 @@
   background: var(--text);
   color: var(--bg);
   box-shadow: var(--shadow-lg);
-  animation: rise-in var(--dur) var(--ease-out);
+  animation: global(rise-in) var(--dur) var(--ease-out);
 }
 .saveBar span {
   flex: 1;
@@ -923,7 +923,7 @@
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-lg);
-  animation: rise-in var(--dur-slow) var(--ease-out);
+  animation: global(rise-in) var(--dur-slow) var(--ease-out);
 }
 .signinTitle {
   margin-top: 18px;
@@ -1044,4 +1044,294 @@
   margin-top: 6px;
   font-size: 12.5px;
   color: var(--text-3);
+}
+
+/* ===================================================================== */
+/* Teams                                                                  */
+/* ===================================================================== */
+.teamGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 12px;
+}
+.teamCard {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+.teamTop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+.teamTop:hover .playerName {
+  color: var(--accent);
+}
+.memberList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.memberRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  text-decoration: none;
+  min-width: 0;
+}
+.memberRow:hover {
+  background: var(--surface-hover);
+}
+.memberName {
+  font-weight: 600;
+  font-size: 14px;
+}
+.memberWhere {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.sectionRow td {
+  padding: 14px 10px 6px !important;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+  border-top: 0 !important;
+}
+.split2 {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.divider svg {
+  color: var(--accent);
+}
+
+/* Messages to teams */
+.composeTeams {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 320px;
+  overflow: auto;
+}
+.composeTeam {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.composeTeam:last-child {
+  border-bottom: 0;
+}
+.composeTeam .recipient:first-child {
+  padding-left: 12px;
+  font-weight: 650;
+}
+.composeTeam .recipient {
+  height: auto;
+  min-height: 32px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+.recipientWhere {
+  display: block;
+  font-size: 11px;
+  font-weight: 450;
+  color: var(--text-3);
+  line-height: 1.2;
+}
+.tokenHint {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.tokenHint code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--surface-2);
+}
+
+/* Stage editor: team play + estimates */
+.estBox {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: flex-start;
+}
+.estLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.estValue {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.estValue small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.estSub {
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.estChip {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Scripted messages */
+.scripted {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.scriptedOff {
+  opacity: 0.55;
+}
+.scriptedLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.scriptedFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Time budget */
+.budgetTop {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.budgetFigure {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.budgetBig {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.budgetMid {
+  font-size: 20px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  padding-top: 6px;
+}
+.budgetBar {
+  position: relative;
+  height: 10px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  overflow: visible;
+  margin-bottom: 14px;
+}
+.budgetFill {
+  height: 100%;
+  border-radius: inherit;
+  transition: width var(--dur-slow) var(--ease-out);
+}
+.budgetFill.success {
+  background: var(--success);
+}
+.budgetFill.danger {
+  background: var(--danger);
+}
+.budgetFill.info {
+  background: var(--info);
+}
+.budgetTarget {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text);
+  border-radius: 2px;
+}
+.budgetWarnings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.budgetWarning {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.budgetWarning svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+.budgetWarning a {
+  color: inherit;
+}
+.budgetWarning.bad svg {
+  color: var(--danger);
+}
+.budgetWarning.warn svg {
+  color: var(--warning);
+}
+.budgetWarning.info svg {
+  color: var(--info);
 }

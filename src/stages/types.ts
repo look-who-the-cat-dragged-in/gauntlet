@@ -84,7 +84,31 @@ export interface StageModule<P = any, S = any, V = any> {
   /** Problems that make the stage unsolvable (shown before going live). */
   issues?(config: StageConfig<P, S>, meta?: StageMetaInfo): string[];
   /** Turns the GM-only live state (from live_<type>) into labelled values. */
-  describeLive?(live: any, now: number): LiveFact[];
+  describeLive?(live: any, now: number, names?: (playerId: string) => string): LiveFact[];
+  /**
+   * How long one person typically needs to solve it (for the control panel's
+   * time budget). Return null when the type can't know — the game master's own
+   * estimate, or a default, is used instead.
+   */
+  estimate?(config: StageConfig<P, S>, meta?: StageMetaInfo): Estimate | null;
+  /** One line on how a team works it together, e.g. "Both can click at once — the clicks add up." */
+  coop?: string;
+}
+
+/** A time estimate for one person working alone. */
+export interface Estimate {
+  /** Typical minutes. */
+  minutes: number;
+  /** An unlucky-but-plausible run (≈ 90th percentile), for luck-heavy stages. */
+  high?: number;
+  /** True if two people on it at once finish it about twice as fast. */
+  splittable?: boolean;
+  /** True if it needs the whole team at once (it ties everyone up for `minutes`). */
+  everyone?: boolean;
+  /** A ballpark rather than a calculation — worth replacing with your own number. */
+  rough?: boolean;
+  /** How the number was worked out, shown next to it. */
+  basis: string;
 }
 
 export interface LiveFact {

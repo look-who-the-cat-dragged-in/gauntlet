@@ -97,7 +97,7 @@ export default function CoinPlayer({ view, act, complete }: PlayerStageProps<Coi
 
       <div key={broke} className={[s.meter, broke > 0 && s.broken].filter(Boolean).join(' ')}>
         <div className={s.meterHead}>
-          <span>Current streak</span>
+          <span>Your streak{view.best > 0 ? ` · team best ${Math.max(view.best, streak)}` : ''}</span>
           <span>
             <b>{streak}</b> / {target}
           </span>

@@ -1,7 +1,7 @@
 import { Coins } from 'lucide-react';
 import { lazy } from 'react';
 import { defineStage } from '../types';
-import { expectedFlips } from './odds';
+import { expectedFlips, summarize } from './odds';
 
 export interface CoinPublic {
   body: string;
@@ -14,7 +14,10 @@ export interface CoinSecret {
 
 export interface CoinView {
   target: number;
+  /** This player's own streak. */
   streak: number;
+  /** The team's best streak so far. */
+  best: number;
   minIntervalMs: number;
 }
 
@@ -45,6 +48,13 @@ export default defineStage<CoinPublic, CoinSecret, CoinView>({
       { label: 'Best', value: String(live.best ?? 0) },
       { label: 'Flips', value: (live.flips ?? 0).toLocaleString('en-US') },
     ];
+  },
+  coop: 'Both can flip at once — each keeps their own streak, and either one reaching it wins.',
+  estimate({ public: p, secret: s }) {
+    // At a natural pace of about one flip per (spacing + reaction) — ~30 a minute by default.
+    const perMin = Math.min(60_000 / Math.max(200, s.minIntervalMs ?? 900), 60_000 / ((s.minIntervalMs ?? 900) + 1100));
+    const o = summarize(Math.max(1, p.streak));
+    return { minutes: o.p50 / perMin, high: o.p90 / perMin, splittable: true, basis: `luck: ~${Math.round(o.expected).toLocaleString('en-US')} flips` };
   },
   Player: lazy(() => import('./Player')),
   Editor: lazy(() => import('./Editor')),

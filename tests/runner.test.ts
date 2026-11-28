@@ -90,7 +90,7 @@ describe('run submission', () => {
     stageId = s.id;
     await f.createPlayer('runner', 'RUNRUN');
     token = await f.login('runner', 'RUNRUN');
-    await f.state(token);
+    await f.state(token, stageId);
   });
 
   async function startRun() {

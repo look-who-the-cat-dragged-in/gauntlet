@@ -7,7 +7,7 @@
 }
 .inner {
   max-width: 620px;
-  animation: rise-in 600ms var(--ease-out);
+  animation: global(rise-in) 600ms var(--ease-out);
 }
 .eyebrow {
   font-size: 12px;

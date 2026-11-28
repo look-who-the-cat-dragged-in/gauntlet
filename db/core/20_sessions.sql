@@ -1,9 +1,9 @@
 -- ---------------------------------------------------------------------------
--- 20 · Player sessions
+-- 20 · Player sessions & shared JSON shapes
 -- Players do not use Supabase Auth. They sign in with a username + access key
 -- and receive an opaque random token. Only its SHA-256 hash is stored. Signing
--- in ends every other session for that player, so only one device can play
--- at a time.
+-- in ends every other session for that player, so only one device per person
+-- can play at a time (teammates each have their own login and device).
 -- ---------------------------------------------------------------------------
 
 create or replace function game.session_resolve(p_token text) returns game.sessions
@@ -41,6 +41,28 @@ begin
   return p;
 end $$;
 
+-- Record which stage a player's device has open (null = the board).
+create or replace function game.set_viewing(p_player uuid, p_stage uuid) returns void
+language sql as $$
+  update game.sessions set viewing_stage_id = p_stage, viewing_at = now()
+  where player_id = p_player and ended_at is null
+    and (viewing_stage_id is distinct from p_stage or viewing_at is null or viewing_at < now() - interval '2 seconds');
+$$;
+
+-- Presence of one player: online (any open session seen recently), active
+-- (tab visible), and what they have open.
+create or replace function game.presence_json(p_player uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object(
+    'online', coalesce(bool_or(s.last_seen_at > now() - interval '80 seconds'), false),
+    'active', coalesce(bool_or(s.last_active_at > now() - interval '80 seconds'), false),
+    'viewingStageId', (array_agg(s.viewing_stage_id order by s.viewing_at desc nulls last)
+                       filter (where s.last_seen_at > now() - interval '80 seconds'))[1],
+    'lastSeenAt', max(s.last_seen_at))
+  from game.sessions s
+  where s.player_id = p_player and s.ended_at is null
+$$;
+
 create or replace function game.player_json(p game.players) returns jsonb
 language sql stable as $$
   select jsonb_build_object(
@@ -48,7 +70,26 @@ language sql stable as $$
     'username', p.username,
     'displayName', p.display_name,
     'isPreview', p.is_preview,
+    'teamId', p.team_id,
     'startedAt', p.started_at)
+$$;
+
+-- The team as its members see it: names, who has signed in, who's here now.
+create or replace function game.team_json(p_team uuid, p_me uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object(
+    'id', t.id,
+    'name', t.name,
+    'requireAll', t.require_all,
+    'unlockedAt', t.unlocked_at,
+    'completedAt', t.completed_at,
+    'members', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', p.id, 'displayName', p.display_name, 'me', p.id = p_me,
+               'joined', p.started_at is not null) || game.presence_json(p.id)
+             order by p.id = p_me desc, p.created_at)
+      from game.players p where p.team_id = t.id and not p.is_preview), '[]'::jsonb))
+  from game.teams t where t.id = p_team
 $$;
 
 create or replace function game.game_json() returns jsonb
@@ -56,6 +97,8 @@ language sql stable as $$
   select jsonb_build_object(
     'title', s.title,
     'tagline', s.tagline,
+    'playMode', s.play_mode,
+    'waitingNote', s.waiting_note,
     'showStageNumbers', s.show_stage_numbers,
     'showStageTotal', s.show_stage_total)
   from game.settings s where s.id = 1
@@ -75,11 +118,13 @@ language sql stable as $$
   ) m
 $$;
 
--- A cheap fingerprint of everything that should make a client refetch.
+-- A cheap fingerprint of everything that should make a client refetch:
+-- game-wide changes, team changes (a teammate solved something, the GM
+-- skipped a stage…) and personal ones (a new message).
 create or replace function game.player_stamp(p_player uuid) returns text
 language sql stable as $$
-  select s.revision::text || '.' || p.revision::text
-  from game.settings s, game.players p
+  select s.revision::text || '.' || coalesce(t.revision, 0)::text || '.' || p.revision::text
+  from game.settings s, game.players p left join game.teams t on t.id = p.team_id
   where s.id = 1 and p.id = p_player
 $$;
 

@@ -2,7 +2,7 @@ import { closestCenter, DndContext, KeyboardSensor, PointerSensor, TouchSensor, 
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Copy, Ellipsis, Eye, GripVertical, ListOrdered, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Ellipsis, Eye, Flag, GripVertical, ListOrdered, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { backend } from '../../lib/backend';
@@ -11,7 +11,10 @@ import { Button, Card, CenteredSpinner, ConfirmDialog, EmptyState, IconButton, M
 import { adminApi, describeError, keys, useDashboard, useGmMutation, useStages, type StageListItem } from '../api';
 import { stageLink } from '../components/ActivityFeed';
 import { AddStageDialog } from '../components/AddStageDialog';
+import { fmtDuration } from '../../lib/format';
+import { phasesOf, resolveEstimate } from '../budget';
 import { Avatar, PageHeader, StageIcon } from '../components/bits';
+import { BudgetPanel } from '../components/BudgetPanel';
 import { openPreview } from '../preview';
 import s from '../admin.module.css';
 
@@ -37,20 +40,23 @@ export function Stages() {
   );
 
   const players = dash.data?.players ?? [];
+  const teams = dash.data?.teams ?? [];
+  const mode = dash.data?.settings.playMode ?? 'board';
   const name = (id: string) => players.find((p) => p.id === id)?.displayName ?? '';
 
-  /** After a structural change, tell the GM whose current stage moved. */
-  const reportMoves = async (before: Map<string, string | null>) => {
+  /** After a structural change, tell the GM which teams' boards changed. */
+  const reportMoves = async (before: Map<string, string>) => {
     const fresh = await qc.fetchQuery({ queryKey: keys.dashboard, queryFn: adminApi.dashboard });
-    for (const p of fresh.players) {
-      const was = before.get(p.id);
-      if (was !== undefined && was !== p.currentStageId) {
-        const st = fresh.stages.find((x) => x.id === p.currentStageId);
-        toast({ title: `${p.displayName} is now on ${st ? `“${st.title}”` : 'the finish screen'}`, tone: 'info' });
+    for (const t of fresh.teams) {
+      const was = before.get(t.id);
+      const now = [...t.availableIds].sort().join(',');
+      if (was !== undefined && was !== now && t.unlockedAt) {
+        const titles = t.availableIds.map((id) => fresh.stages.find((x) => x.id === id)?.title).filter(Boolean);
+        toast({ title: `${t.name}’s board changed`, body: titles.length ? `Open now: ${titles.join(', ')}` : 'Nothing left open — they’re on the finish screen.', tone: 'info' });
       }
     }
   };
-  const snapshot = () => new Map(players.map((p) => [p.id, p.currentStageId]));
+  const snapshot = () => new Map(teams.map((t) => [t.id, [...t.availableIds].sort().join(',')]));
 
   const persistOrder = async (next: StageListItem[]) => {
     const before = snapshot();
@@ -105,13 +111,23 @@ export function Stages() {
     <>
       <PageHeader
         title="Stages"
-        description="Drag to reorder. Players always land on the first live stage they haven’t solved — so you can insert, move and toggle stages at any time."
+        description={
+          mode === 'board'
+            ? 'Drag to reorder. Teams see every live stage in their current section at once; a checkpoint starts a new section. Safe to change mid-game.'
+            : 'Drag to reorder. Path mode: players always land on the first live stage they haven’t solved.'
+        }
         actions={
           <Button variant="primary" icon={<Plus />} onClick={() => setAdding(true)}>
             Add stage
           </Button>
         }
       />
+
+      {order.length > 0 && dash.data && (
+        <div style={{ marginBottom: 18 }}>
+          <BudgetPanel stages={order} mode={mode} targetMinutes={dash.data.settings.targetMinutes} />
+        </div>
+      )}
 
       {order.length === 0 ? (
         <Card>
@@ -136,7 +152,8 @@ export function Stages() {
                   stage={st}
                   index={i}
                   count={order.length}
-                  playersHere={st.playersHere.map(name).filter(Boolean)}
+                  section={mode === 'board' && st.enabled && st.checkpoint ? sectionOf(order, st.id) : null}
+                  playersHere={st.viewers.map(name).filter(Boolean)}
                   onToggle={(v) => requestToggle(st, v)}
                   onMove={(d) => void persistOrder(arrayMove(order, i, i + d))}
                   onDuplicate={() => duplicate.mutate([st.id])}
@@ -190,10 +207,16 @@ export function Stages() {
   );
 }
 
+/** Section number a checkpoint starts (live stages only, like the server's stage_plan). */
+function sectionOf(order: StageListItem[], id: string): number {
+  return phasesOf(order, 'board').get(id) ?? 1;
+}
+
 function StageRow({
   stage,
   index,
   count,
+  section,
   playersHere,
   onToggle,
   onMove,
@@ -205,6 +228,8 @@ function StageRow({
   stage: StageListItem;
   index: number;
   count: number;
+  /** Set on checkpoints: the section this stage starts. */
+  section: number | null;
   playersHere: string[];
   onToggle: (v: boolean) => void;
   onMove: (d: number) => void;
@@ -218,13 +243,17 @@ function StageRow({
   const config = { public: stage.publicConfig, secret: stage.secretConfig };
   const summary = mod ? safe(() => mod.summarize(config, stage.meta)) : `Unknown type “${stage.type}”`;
   const issues = mod?.issues ? (safe(() => mod.issues!(config, stage.meta)) ?? []) : [];
+  const est = safe(() => resolveEstimate(stage));
 
   return (
-    <div
-      ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={[s.stageRow, !stage.enabled && s.draft, isDragging && s.dragging].filter(Boolean).join(' ')}
-    >
+    <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }}>
+      {section != null && (
+        <div className={s.divider}>
+          <Flag size={12} /> Section {section}
+          {section > 1 ? ' · opens when everything above is solved' : ' · open from the start'}
+        </div>
+      )}
+      <div className={[s.stageRow, !stage.enabled && s.draft, isDragging && s.dragging].filter(Boolean).join(' ')}>
       <button className={s.handle} {...attributes} {...listeners} aria-label={`Reorder ${stage.title}`}>
         <GripVertical />
       </button>
@@ -243,6 +272,12 @@ function StageRow({
         </div>
         <div className={s.stageSummary}>
           {mod?.label ?? stage.type} · {summary}
+          {est && est.source !== 'default' && (
+            <span className={s.estChip} title={est.est.basis}>
+              ~{fmtDuration(est.est.minutes * 60)}
+              {est.source === 'gm' ? ' (yours)' : ''}
+            </span>
+          )}
         </div>
       </Link>
       <div className={`${s.stageStats} ${s.hideSm}`}>
@@ -273,6 +308,7 @@ function StageRow({
             { label: 'Delete…', icon: <Trash2 />, onSelect: onDelete, danger: true },
           ]}
         />
+      </div>
       </div>
     </div>
   );

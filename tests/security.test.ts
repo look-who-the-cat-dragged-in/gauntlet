@@ -56,10 +56,15 @@ describe('access control', () => {
 
   it('never sends secret config or future stages to players', async () => {
     const s1 = await f.createStage('answer', 'First', { body: 'Look closely.' }, { answer: { mode: 'text', accepted: ['SUPERSECRET'] } });
-    await f.createStage('answer', 'Second stage title', { body: 'Hidden body' }, { answer: { mode: 'text', accepted: ['NEXTANSWER'] } });
+    const s2 = await f.createStage('answer', 'Second stage title', { body: 'Hidden body' }, { answer: { mode: 'text', accepted: ['NEXTANSWER'] } });
+    // In board mode a checkpoint keeps the second section hidden until the first is done.
+    await f.admin('admin_stage_meta', { p_id: s2.id, p: { checkpoint: true } });
     await f.createPlayer('sec', 'KEYKEY');
     const token = await f.login('sec', 'KEYKEY');
-    const state = await f.state(token);
+    const board = await f.state(token);
+    expect(board.status).toBe('board');
+    expect(board.board.items.map((x: any) => x.id)).toEqual([s1.id]);
+    const state = await f.state(token, s1.id);
     const blob = JSON.stringify(state);
     expect(state.stage.id).toBe(s1.id);
     expect(blob).not.toContain('SUPERSECRET');

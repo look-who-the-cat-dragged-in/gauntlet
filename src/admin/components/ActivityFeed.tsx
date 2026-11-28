@@ -1,6 +1,11 @@
 import {
   Ban,
   CircleCheck,
+  DoorOpen,
+  Lock,
+  MessageSquareQuote,
+  UserCheck,
+  Users,
   CircleX,
   Coins,
   Eye,
@@ -28,6 +33,7 @@ import s from '../admin.module.css';
 interface Ctx {
   playerName: (id: string | null) => string;
   stageTitle: (id: string | null) => string;
+  teamName: (id: string | null) => string;
   showPlayer: boolean;
 }
 
@@ -43,11 +49,13 @@ interface Line {
 const val = (v: unknown) => <code>{String(v ?? '').slice(0, 80)}</code>;
 
 function describe(e: GameEvent, c: Ctx, count: number): { icon: ReactNode; tone: Tone; text: ReactNode } {
+  // Team-wide events (the clock starting, a GM skip) have no player: name the team instead.
   const who = c.showPlayer ? (
     <>
-      <b>{c.playerName(e.playerId)}</b>{' '}
+      <b>{e.playerId ? c.playerName(e.playerId) : c.teamName(e.teamId)}</b>{' '}
     </>
   ) : null;
+  const team = <b>{c.teamName(e.teamId)}</b>;
   const stage = e.stageId ? <b>{c.stageTitle(e.stageId)}</b> : null;
   const d = e.data ?? {};
   switch (e.kind) {
@@ -57,6 +65,26 @@ function describe(e: GameEvent, c: Ctx, count: number): { icon: ReactNode; tone:
       return { icon: <Ban />, tone: 'bad', text: count > 1 ? <>{who}tried {count} wrong keys, last {val(d.key)}</> : <>{who}tried a wrong key {val(d.key)}</> };
     case 'logout':
       return { icon: <LogOut />, tone: undefined, text: <>{who}signed out</> };
+    case 'joined':
+      return { icon: <UserCheck />, tone: 'accent', text: <>{who}signed in for the first time</> };
+    case 'team_unlocked':
+      return { icon: <Lock />, tone: 'good', text: <>{team} unlocked — everyone’s in and the clock is running</> };
+    case 'stage_opened':
+      return { icon: <DoorOpen />, tone: undefined, text: <>{who}opened {stage}</> };
+    case 'scripted_sent':
+      return {
+        icon: <MessageSquareQuote />,
+        tone: 'accent',
+        text: (
+          <>
+            A scripted {String(d.kind ?? 'message')} went {d.target === 'team' ? 'to the whole team' : <>to {who}</>} on {stage}
+          </>
+        ),
+      };
+    case 'sync_perfect':
+      return { icon: <Users />, tone: 'good', text: <>{who}and team pressed in perfect sync (0 ms) on {stage}</> };
+    case 'gm_moved':
+      return { icon: <Users />, tone: undefined, text: <>You moved {who}to another team</> };
     case 'stage_started':
       return { icon: <Play />, tone: 'accent', text: <>{who}reached {stage}</> };
     case 'attempt':
@@ -69,7 +97,7 @@ function describe(e: GameEvent, c: Ctx, count: number): { icon: ReactNode; tone:
     case 'solved':
       return { icon: <Trophy />, tone: 'good', text: <>{who}solved {stage} in {fmtDuration(d.seconds)}{d.attempts ? ` · ${plural(d.attempts, 'attempt')}` : ''}</> };
     case 'completed':
-      return { icon: <Flag />, tone: 'good', text: <>{who}finished every stage — total {fmtDuration(d.seconds)}</> };
+      return { icon: <Flag />, tone: 'good', text: <>{team} finished every stage — total {fmtDuration(d.seconds)}</> };
     case 'messages_seen':
       return { icon: <Eye />, tone: undefined, text: <>{who}read {plural(d.count, 'message')}</> };
     case 'runner_run':
@@ -91,13 +119,13 @@ function describe(e: GameEvent, c: Ctx, count: number): { icon: ReactNode; tone:
     case 'passcode_expired':
       return { icon: <KeyRound />, tone: 'bad', text: <>{who}ran out of time on {stage} after {plural(d.attempts, 'guess', 'guesses')}</> };
     case 'gm_solved':
-      return { icon: <SkipForward />, tone: 'accent', text: <>You skipped {stage}{c.showPlayer ? <> for {who}</> : ''}</> };
+      return { icon: <SkipForward />, tone: 'accent', text: <>You skipped {stage} for {team}</> };
     case 'gm_unsolved':
-      return { icon: <RotateCcw />, tone: undefined, text: <>You re-opened {stage}{c.showPlayer ? <> for {who}</> : ''}</> };
+      return { icon: <RotateCcw />, tone: undefined, text: <>You re-opened {stage} for {team}</> };
     case 'gm_reset':
-      return { icon: <RotateCcw />, tone: 'warn', text: <>You reset all progress{c.showPlayer ? <> for {who}</> : ''}</> };
+      return { icon: <RotateCcw />, tone: 'warn', text: <>You reset all progress for {team}{d.rejoin ? ' (back to the waiting screen)' : ''}</> };
     case 'gm_stage_reset':
-      return { icon: <RotateCcw />, tone: undefined, text: <>You reset {stage}{c.showPlayer ? <> for {who}</> : ''}</> };
+      return { icon: <RotateCcw />, tone: undefined, text: <>You reset {stage} for {team}</> };
     default:
       return { icon: <Play />, tone: undefined, text: <>{who}{e.kind.replace(/_/g, ' ')}</> };
   }
@@ -114,17 +142,19 @@ export function ActivityFeed({
   events,
   playerName,
   stageTitle,
+  teamName = () => 'The team',
   showPlayer = true,
   limit = 40,
 }: {
   events: GameEvent[];
   playerName: (id: string | null) => string;
   stageTitle: (id: string | null) => string;
+  teamName?: (id: string | null) => string;
   showPlayer?: boolean;
   limit?: number;
 }) {
   const now = useNow(30_000);
-  const ctx: Ctx = { playerName, stageTitle, showPlayer };
+  const ctx: Ctx = { playerName, stageTitle, teamName, showPlayer };
   const lines: Line[] = [];
   for (const e of events) {
     const milestone = (e.kind === 'attempt' && e.data?.correct) || (e.kind === 'runner_run' && e.data?.won);

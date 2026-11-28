@@ -1,4 +1,4 @@
-import { CircleCheck, CloudOff, LogIn, Settings2, Smartphone, X } from 'lucide-react';
+import { CircleCheck, CloudOff, Hourglass, LogIn, Settings2, Smartphone, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '../ui';
 import s from './player.module.css';
@@ -58,10 +58,14 @@ export function PreviewDone({ title }: { title?: string }) {
   );
 }
 
+export function EmptyGame() {
+  return <Screen icon={<Hourglass />} title="Nothing here yet" body="The challenges aren’t ready. Check back soon — this page updates by itself." />;
+}
+
 export const END_REASONS: Record<string, { title: string; body: string }> = {
   session_replaced: {
     title: 'Signed in somewhere else',
-    body: 'Only one device can play at a time, so this one was signed out. Your progress is safe.',
+    body: 'Each person can play on one device at a time, so this one was signed out. Your team’s progress is safe.',
   },
   session_revoked: { title: 'You’ve been signed out', body: 'Sign in again to keep going. Your progress is safe.' },
   session_signed_out: { title: 'Signed out', body: 'See you soon.' },

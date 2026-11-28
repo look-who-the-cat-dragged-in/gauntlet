@@ -74,6 +74,9 @@ export default defineStage<AnswerPublic, AnswerSecret, AnswerView>({
       config: make('', { mode: 'text', ignoreSpaces: false }),
     },
   ],
+  estimate({ public: p }) {
+    return { minutes: p.images?.length ? 10 : 6, rough: true, basis: 'rough guess — set your own' };
+  },
   Player: lazy(() => import('./Player')),
   Editor: lazy(() => import('./Editor')),
   summarize({ public: p, secret: sec }) {

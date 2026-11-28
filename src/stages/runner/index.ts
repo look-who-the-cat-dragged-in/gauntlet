@@ -55,6 +55,13 @@ export default defineStage<RunnerPublic, Record<string, never>, RunnerView>({
     if (live.rejected) facts.push({ label: 'Rejected', value: String(live.rejected) });
     return facts;
   },
+  estimate({ public: p }) {
+    // One perfect run, times how many runs people need to learn it.
+    const perfect = estimateSecondsToScore(normalizePhysics(p.physics), p.targetScore) / 60;
+    const runs = p.difficulty === 'relaxed' ? 3 : p.difficulty === 'brutal' ? 10 : 5;
+    const minutes = 2 + perfect * runs * 0.6;
+    return { minutes, high: minutes * 2.5, rough: true, basis: `${Math.round(perfect)} min perfect run × practice` };
+  },
   Player: lazy(() => import('./Player')),
   Editor: lazy(() => import('./Editor')),
   summarize({ public: p }) {

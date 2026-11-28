@@ -1,0 +1,160 @@
+/* The look is the game's own — a nod to the genre, not a copy of anyone's widget. */
+.gate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 340px;
+  padding: 14px 14px 14px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.checkRow {
+  all: unset;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 520;
+}
+.box {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  border: 2px solid var(--border-strong);
+  background: var(--input-bg);
+}
+.checkRow:focus-visible .box {
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+.spinning {
+  border-color: var(--accent-line);
+}
+.spinning svg {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+  animation: global(spin) 800ms linear infinite;
+}
+.brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  color: var(--text-3);
+}
+.brand small {
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  opacity: 0.8;
+}
+
+.panel {
+  max-width: 420px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.head {
+  padding: 16px 18px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+.headSmall {
+  font-size: 12.5px;
+  opacity: 0.8;
+}
+.prompt {
+  margin-top: 2px;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), 1fr);
+  gap: 4px;
+  padding: 6px;
+}
+.tile {
+  all: unset;
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--surface-3);
+}
+.tile img,
+.slice {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background-repeat: no-repeat;
+  transition: transform 160ms var(--ease);
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.tile:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: -3px;
+}
+.on img,
+.on .slice {
+  transform: scale(0.82);
+}
+.tick {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+.tick svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 3;
+}
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px 12px 16px;
+  border-top: 1px solid var(--border);
+}
+.msg {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--text-3);
+}
+.msg svg {
+  width: 15px;
+  height: 15px;
+}
+.bad {
+  color: var(--danger);
+}
+.wait {
+  color: var(--warning);
+}
+.good {
+  color: var(--success);
+}

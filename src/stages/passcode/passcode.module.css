@@ -70,7 +70,7 @@
   color: var(--success);
 }
 .shake {
-  animation: shake 380ms var(--ease);
+  animation: global(shake) 380ms var(--ease);
 }
 .status {
   min-height: 22px;

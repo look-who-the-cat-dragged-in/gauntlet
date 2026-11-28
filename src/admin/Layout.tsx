@@ -13,7 +13,7 @@ import s from './admin.module.css';
 const NAV = [
   { to: '', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: 'stages', label: 'Stages', icon: ListOrdered },
-  { to: 'players', label: 'Players', icon: Users },
+  { to: 'teams', label: 'Teams', icon: Users },
   { to: 'messages', label: 'Messages', icon: MessageSquare },
   { to: 'settings', label: 'Settings', icon: Settings },
   { to: 'guide', label: 'Guide', icon: BookOpen },
@@ -34,7 +34,7 @@ export function Layout({ email, theme, setTheme, children }: { email: string; th
           key={label}
           to={`/${ADMIN_PATH}${to ? `/${to}` : ''}`}
           end={end}
-          className={({ isActive }) => [s.navItem, isActive && s.active].filter(Boolean).join(' ')}
+          className={({ isActive }) => [s.navItem, (isActive || (to === 'teams' && location.pathname.includes('/players'))) && s.active].filter(Boolean).join(' ')}
           onClick={() => setDrawer(false)}
         >
           <Icon />
@@ -101,7 +101,7 @@ export function Layout({ email, theme, setTheme, children }: { email: string; th
               </D.Content>
             </D.Portal>
           </D.Root>
-          <div className={s.topTitle}>{NAV.find((n) => n.to && location.pathname.includes(`/${n.to}`))?.label ?? 'Overview'}</div>
+          <div className={s.topTitle}>{NAV.find((n) => n.to && location.pathname.includes(`/${n.to}`))?.label ?? (location.pathname.includes('/players') ? 'Teams' : 'Overview')}</div>
           <Emblem size={26} />
         </header>
         <main className={s.main}>

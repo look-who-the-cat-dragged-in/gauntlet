@@ -1,17 +1,17 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Copy, Ellipsis, Eye, NotebookPen, RotateCcw, SkipForward, Trash2, Undo2, Users } from 'lucide-react';
+import { Copy, Ellipsis, Eye, NotebookPen, Trash2, Undo2 } from 'lucide-react';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { backend } from '../../lib/backend';
-import { fmtAgo, fmtDuration, secondsBetween } from '../../lib/format';
-import { useNow } from '../../lib/hooks';
+import { fmtAgo } from '../../lib/format';
 import { stageModule } from '../../stages/registry';
 import { Callout, MarkdownField } from '../../stages/shared/EditorKit';
 import type { StageConfig } from '../../stages/types';
 import { Badge, Button, CardSection, CenteredSpinner, ConfirmDialog, EmptyState, IconButton, Menu, Stack, Switch, TextArea, useToast } from '../../ui';
-import { adminApi, describeError, useGmMutation, useStage, type StageDetail, type StagePlayerRow } from '../api';
-import { ActivityFeed, playerLink, stageLink } from '../components/ActivityFeed';
-import { Avatar, PageHeader, StageIcon, LiveFacts } from '../components/bits';
+import { adminApi, describeError, useDashboard, useGmMutation, useStage, type StageDetail } from '../api';
+import { ActivityFeed, stageLink } from '../components/ActivityFeed';
+import { PageHeader, StageIcon } from '../components/bits';
+import { ScriptedCard, TeamPlayCard, TeamsPanel } from '../components/StageTeamPlay';
 import { openPreview } from '../preview';
 import { ADMIN_PATH } from '../../config';
 import s from '../admin.module.css';
@@ -33,6 +33,7 @@ const toDraft = (d: StageDetail): Draft => ({
 export function StageEditor() {
   const { id = '' } = useParams();
   const q = useStage(id);
+  const dash = useDashboard();
   const qc = useQueryClient();
   const toast = useToast();
   const navigate = useNavigate();
@@ -142,6 +143,11 @@ export function StageEditor() {
             {mod.label}
             <span>·</span>
             {stage.number != null ? `Stage ${stage.number}` : 'Draft'}
+            {stage.checkpoint && (
+              <>
+                <span>·</span>Checkpoint
+              </>
+            )}
             <span>·</span>
             Updated {fmtAgo(stage.updatedAt)}
           </span>
@@ -195,17 +201,20 @@ export function StageEditor() {
           <Suspense fallback={<CenteredSpinner />}>
             <Editor stageId={stage.id} value={draft.config} onChange={setConfig} meta={stage.meta} />
           </Suspense>
+          <TeamPlayCard stage={stage} config={draft.config} />
+          <ScriptedCard stage={stage} />
           <CardSection title="Private notes" icon={<NotebookPen />} description="Only you see these. Handy for the real answer’s backstory or ideas for hints.">
             <TextArea value={draft.gmNotes} onChange={(e) => setDraft({ ...draft, gmNotes: e.target.value })} rows={3} placeholder="e.g. Photos taken Nov 30 — the third one is the decoy." />
           </CardSection>
         </Stack>
 
         <div className={s.stickySide}>
-          <PlayersPanel stage={stage} />
+          <TeamsPanel stage={stage} />
           <CardSection title="Recent activity">
             <ActivityFeed
               events={stage.attemptLog}
-              playerName={(pid) => stage.players.find((p) => p.playerId === pid)?.displayName ?? 'Someone'}
+              playerName={(pid) => dash.data?.players.find((p) => p.id === pid)?.displayName ?? 'Someone'}
+              teamName={(tid) => stage.teams.find((t) => t.teamId === tid)?.name ?? 'A team'}
               stageTitle={() => 'this stage'}
               limit={25}
             />
@@ -234,63 +243,5 @@ export function StageEditor() {
         onConfirm={remove}
       />
     </>
-  );
-}
-
-function PlayersPanel({ stage }: { stage: StageDetail }) {
-  const now = useNow(1000);
-  const setSolved = useGmMutation(adminApi.setSolved, { success: 'Updated' });
-  const reset = useGmMutation(adminApi.resetStageProgress, { success: 'Stage reset for that player' });
-
-  return (
-    <CardSection title="Players" icon={<Users />} description="Where everyone stands on this stage.">
-      {stage.players.length === 0 ? (
-        <p style={{ fontSize: 13, color: 'var(--text-3)' }}>No players yet.</p>
-      ) : (
-        <div className={s.rowList}>
-          {stage.players.map((p) => (
-            <PlayerRow key={p.playerId} p={p} stage={stage} now={now} onSolved={(v) => setSolved.mutate([p.playerId, stage.id, v])} onReset={() => reset.mutate([p.playerId, stage.id])} />
-          ))}
-        </div>
-      )}
-    </CardSection>
-  );
-}
-
-function PlayerRow({ p, stage, now, onSolved, onReset }: { p: StagePlayerRow; stage: StageDetail; now: number; onSolved: (v: boolean) => void; onReset: () => void }) {
-  const status = p.solvedAt
-    ? `Solved in ${fmtDuration(secondsBetween(p.firstSeenAt, p.solvedAt))}${p.solvedBy === 'gm' ? ' (skipped)' : ''}`
-    : p.isCurrent && p.firstSeenAt
-      ? `On it for ${fmtDuration(secondsBetween(p.firstSeenAt, now), { precise: true })}`
-      : p.firstSeenAt
-        ? 'Seen, not solved'
-        : 'Not reached';
-  return (
-    <div className={s.rowItem}>
-      <Avatar name={p.displayName} size="sm" />
-      <div className={s.rowText}>
-        <div className={s.rowTitle}>
-          <Link to={playerLink(p.playerId)} style={{ color: 'inherit', textDecoration: 'none' }}>
-            {p.displayName}
-          </Link>
-          {p.isCurrent && <Badge tone="accent">Here now</Badge>}
-        </div>
-        <div className={s.rowSub}>
-          {status}
-          {p.attempts > 0 && ` · ${p.attempts.toLocaleString('en-US')} tries`}
-          {p.activeSeconds > 0 && ` · ${fmtDuration(p.activeSeconds)} active`}
-        </div>
-        <LiveFacts type={stage.type} live={p.live} now={now} />
-      </div>
-      <Menu
-        trigger={<IconButton label="Player actions" icon={<Ellipsis />} size="sm" tooltip={false} />}
-        items={[
-          p.solvedAt
-            ? { label: 'Mark unsolved', icon: <Undo2 />, onSelect: () => onSolved(false) }
-            : { label: 'Skip — mark solved', icon: <SkipForward />, onSelect: () => onSolved(true) },
-          { label: 'Reset their progress here', icon: <RotateCcw />, onSelect: onReset, disabled: !p.firstSeenAt },
-        ]}
-      />
-    </div>
   );
 }

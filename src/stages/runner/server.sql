@@ -7,6 +7,9 @@
 -- replay; runs that finish faster than real time are rejected too.
 --
 -- public_config: { body, theme, targetScore, physics: { … } }
+--
+-- Teams: each player runs on their own (runs are per person), while the best
+-- score is shared — whoever reaches the target solves it for the team.
 
 create table if not exists game.runner_runs (
   id          uuid primary key default gen_random_uuid(),
@@ -325,7 +328,7 @@ begin
   where id = r.id;
   perform game.set_progress_state(p_player, p_stage, st || jsonb_build_object(
     'best', v_best, 'runs', coalesce((st ->> 'runs')::int, 0) + 1, 'lastScore', v_score));
-  update game.progress set attempts = attempts + 1 where player_id = p_player and stage_id = p_stage;
+  perform game.bump_attempts(p_player, p_stage, 1);
   perform game.log_event(p_player, p_stage, 'runner_run', jsonb_build_object(
     'score', v_score, 'ticks', (v_res ->> 'ticks')::int, 'won', v_status = 'won'));
 

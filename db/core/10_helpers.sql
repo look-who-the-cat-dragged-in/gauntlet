@@ -168,22 +168,72 @@ begin
   return false;
 end $$;
 
+-- Teams ----------------------------------------------------------------------
+
+create or replace function game.team_of(p_player uuid) returns uuid
+language sql stable as $$
+  select team_id from game.players where id = p_player
+$$;
+
+create or replace function game.touch_team(p_team uuid) returns void
+language sql as $$
+  update game.teams set revision = revision + 1 where id = p_team;
+$$;
+
+-- Names of everyone on the player's team except them: "Jess" / "Jess & Sam".
+create or replace function game.teammate_names(p_player uuid) returns text
+language sql stable as $$
+  select coalesce(string_agg(o.display_name, ' & ' order by o.created_at), '')
+  from game.players me
+  join game.players o on o.team_id = me.team_id and o.id <> me.id and not o.is_preview
+  where me.id = p_player
+$$;
+
 -- Events ---------------------------------------------------------------------
 
 create or replace function game.log_event(p_player uuid, p_stage uuid, p_kind text, p_data jsonb default '{}'::jsonb)
 returns void language sql as $$
-  insert into game.events (player_id, stage_id, kind, data)
-  values (p_player, p_stage, p_kind, coalesce(p_data, '{}'::jsonb));
+  insert into game.events (player_id, team_id, stage_id, kind, data)
+  values (p_player, game.team_of(p_player), p_stage, p_kind, coalesce(p_data, '{}'::jsonb));
 $$;
 
-create or replace function game.record_attempt(p_player uuid, p_stage uuid, p_value text, p_correct boolean, p_extra jsonb default '{}'::jsonb)
+-- For things that happen to a whole team (e.g. the game master skipping a stage).
+create or replace function game.log_team_event(p_team uuid, p_stage uuid, p_kind text, p_data jsonb default '{}'::jsonb)
 returns void language sql as $$
-  insert into game.events (player_id, stage_id, kind, data)
-  values (p_player, p_stage, 'attempt',
-          jsonb_build_object('value', left(coalesce(p_value, ''), 500), 'correct', p_correct) || coalesce(p_extra, '{}'::jsonb));
-  update game.progress set attempts = attempts + 1
-  where player_id = p_player and stage_id = p_stage;
+  insert into game.events (player_id, team_id, stage_id, kind, data)
+  values (null, p_team, p_stage, p_kind, coalesce(p_data, '{}'::jsonb));
 $$;
+
+-- Make sure the per-member stats row exists (first open of a stage).
+create or replace function game.ensure_member_progress(p_player uuid, p_stage uuid) returns boolean
+language plpgsql as $$
+declare v_n int;
+begin
+  insert into game.member_progress (player_id, stage_id) values (p_player, p_stage)
+  on conflict (player_id, stage_id) do nothing;
+  get diagnostics v_n = row_count;
+  return v_n > 0;
+end $$;
+
+-- Count `p_delta` tries against both the team and the person.
+create or replace function game.bump_attempts(p_player uuid, p_stage uuid, p_delta int default 1) returns void
+language plpgsql as $$
+begin
+  if coalesce(p_delta, 0) = 0 then return; end if;
+  update game.team_progress set attempts = attempts + p_delta
+  where team_id = game.team_of(p_player) and stage_id = p_stage;
+  perform game.ensure_member_progress(p_player, p_stage);
+  update game.member_progress set attempts = attempts + p_delta
+  where player_id = p_player and stage_id = p_stage;
+end $$;
+
+create or replace function game.record_attempt(p_player uuid, p_stage uuid, p_value text, p_correct boolean, p_extra jsonb default '{}'::jsonb)
+returns void language plpgsql as $$
+begin
+  perform game.log_event(p_player, p_stage, 'attempt',
+    jsonb_build_object('value', left(coalesce(p_value, ''), 500), 'correct', p_correct) || coalesce(p_extra, '{}'::jsonb));
+  perform game.bump_attempts(p_player, p_stage, 1);
+end $$;
 
 -- Rate limiting --------------------------------------------------------------
 
@@ -197,14 +247,16 @@ language sql stable as $$
   from game.stages s where s.id = p_stage
 $$;
 
--- Seconds until another attempt is allowed (0 = go ahead).
+-- Seconds until another attempt is allowed (0 = go ahead). The limit is shared
+-- by the whole team, so two people guessing doesn't double the rate — the way
+-- to go faster is to split up and work on different challenges.
 create or replace function game.attempt_wait(p_player uuid, p_stage uuid, p_per_minute int) returns int
 language sql stable as $$
   select case when coalesce(p_per_minute, 0) <= 0 then 0 else coalesce((
     select greatest(1, ceil(60 - extract(epoch from now() - min(x.created_at))))::int
     from (
       select created_at from game.events
-      where player_id = p_player and stage_id = p_stage and kind = 'attempt'
+      where team_id = game.team_of(p_player) and stage_id = p_stage and kind = 'attempt'
         and created_at > now() - interval '60 seconds'
       order by created_at desc
       limit p_per_minute
@@ -213,7 +265,7 @@ language sql stable as $$
   ), 0) end
 $$;
 
--- Stage ordering ---------------------------------------------------------------
+-- Stage ordering & availability ------------------------------------------------
 
 -- 1-based position among *live* stages (null for drafts).
 create or replace function game.stage_number(p_stage uuid) returns int
@@ -230,44 +282,112 @@ language sql stable as $$
   select count(*)::int from game.stages where enabled
 $$;
 
--- The stage a player is on: the first live stage they have not solved.
--- Preview players are pinned to a single stage.
+-- Every live stage with its order and section ("phase").
+--   path mode  · each stage is its own section, so they come one at a time
+--   board mode · a section runs from one checkpoint to the next
+create or replace function game.stage_plan() returns table (stage_id uuid, ord int, phase int)
+language sql stable as $$
+  with live as (
+    select s.id, s.checkpoint,
+           row_number() over (order by s.position, s.created_at)::int as ord
+    from game.stages s where s.enabled
+  )
+  select l.id, l.ord,
+         case when (select play_mode from game.settings where id = 1) = 'path' then l.ord
+              else (sum(case when l.checkpoint then 1 else 0 end) over (order by l.ord))::int end
+  from live l
+$$;
+
+-- Has every member signed in at least once (if the team requires it)?
+create or replace function game.team_gate_open(p_team uuid) returns boolean
+language sql stable as $$
+  select t.is_preview or not t.require_all or not exists (
+    select 1 from game.players p where p.team_id = t.id and not p.is_preview and p.started_at is null)
+  from game.teams t where t.id = p_team
+$$;
+
+-- The stages a team can work on right now, in order: every unsolved live stage
+-- in their current section. Preview teams get exactly their pinned stage.
+create or replace function game.team_available_ids(p_team uuid) returns uuid[]
+language plpgsql stable as $$
+declare
+  v_preview boolean;
+  v_forced  uuid;
+  v_phase   int;
+  v_ids     uuid[];
+begin
+  select is_preview into v_preview from game.teams where id = p_team;
+  if v_preview is null then return '{}'; end if;
+
+  if v_preview then
+    select forced_stage_id into v_forced from game.players where team_id = p_team and is_preview limit 1;
+    if v_forced is null or exists (select 1 from game.team_progress
+                                   where team_id = p_team and stage_id = v_forced and solved_at is not null) then
+      return '{}';
+    end if;
+    return array[v_forced];
+  end if;
+
+  if not game.team_gate_open(p_team) then return '{}'; end if;
+
+  select min(sp.phase) into v_phase
+  from game.stage_plan() sp
+  where not exists (select 1 from game.team_progress g
+                    where g.team_id = p_team and g.stage_id = sp.stage_id and g.solved_at is not null);
+  if v_phase is null then return '{}'; end if;
+
+  select coalesce(array_agg(sp.stage_id order by sp.ord), '{}') into v_ids
+  from game.stage_plan() sp
+  where sp.phase = v_phase
+    and not exists (select 1 from game.team_progress g
+                    where g.team_id = p_team and g.stage_id = sp.stage_id and g.solved_at is not null);
+  return v_ids;
+end $$;
+
+create or replace function game.team_current_phase(p_team uuid) returns int
+language sql stable as $$
+  select min(sp.phase) from game.stage_plan() sp
+  where not exists (select 1 from game.team_progress g
+                    where g.team_id = p_team and g.stage_id = sp.stage_id and g.solved_at is not null)
+$$;
+
+create or replace function game.team_solved_count(p_team uuid) returns int
+language sql stable as $$
+  select count(*)::int from game.team_progress g join game.stages s on s.id = g.stage_id
+  where g.team_id = p_team and g.solved_at is not null and s.enabled
+$$;
+
+-- Kept for callers that think in "the current stage": the first available one.
 create or replace function game.current_stage_id(p_player uuid) returns uuid
 language sql stable as $$
-  select case
-    when p.is_preview then p.forced_stage_id
-    else (
-      select s.id from game.stages s
-      where s.enabled
-        and not exists (
-          select 1 from game.progress g
-          where g.player_id = p.id and g.stage_id = s.id and g.solved_at is not null)
-      order by s.position, s.created_at
-      limit 1)
-  end
-  from game.players p where p.id = p_player
+  select (game.team_available_ids(game.team_of(p_player)))[1]
 $$;
 
 create or replace function game.solved_live_count(p_player uuid) returns int
 language sql stable as $$
-  select count(*)::int from game.progress g join game.stages s on s.id = g.stage_id
-  where g.player_id = p_player and g.solved_at is not null and s.enabled
+  select game.team_solved_count(game.team_of(p_player))
 $$;
 
--- Replace {player} {number} {solved} {total} {remaining} {percent} in GM copy.
+-- Copy tokens ----------------------------------------------------------------
+-- {player} the reader · {teammate} the rest of their team · {team} team name
+-- {number} stage number · {solved} {total} {remaining} {percent} team progress
 create or replace function game.render_tokens(p_text text, p_player uuid, p_stage uuid default null) returns text
 language plpgsql stable as $$
 declare
   v_text   text := coalesce(p_text, '');
   v_name   text;
+  v_team   text;
   v_total  int;
   v_solved int;
 begin
   if position('{' in v_text) = 0 then return v_text; end if;
-  select display_name into v_name from game.players where id = p_player;
+  select p.display_name, t.name into v_name, v_team
+  from game.players p left join game.teams t on t.id = p.team_id where p.id = p_player;
   v_total  := game.live_stage_count();
   v_solved := game.solved_live_count(p_player);
   v_text := replace(v_text, '{player}', coalesce(v_name, ''));
+  v_text := replace(v_text, '{teammate}', coalesce(nullif(game.teammate_names(p_player), ''), 'your teammate'));
+  v_text := replace(v_text, '{team}', coalesce(v_team, ''));
   v_text := replace(v_text, '{number}', coalesce(game.stage_number(p_stage)::text, ''));
   v_text := replace(v_text, '{solved}', v_solved::text);
   v_text := replace(v_text, '{total}', v_total::text);
@@ -276,13 +396,103 @@ begin
   return v_text;
 end $$;
 
+-- Messages get three extra tokens about the moment they were sent:
+-- {who} the player who set it off · {minutes} their minutes on the stage ·
+-- {tries} the team's tries on the stage.
+create or replace function game.render_message(p_text text, p_who uuid, p_reader uuid, p_stage uuid default null) returns text
+language plpgsql stable as $$
+declare
+  v_text text := coalesce(p_text, '');
+  v_who  text;
+  v_secs int;
+  v_try  int;
+begin
+  if position('{' in v_text) = 0 then return v_text; end if;
+  select display_name into v_who from game.players where id = coalesce(p_who, p_reader);
+  if p_stage is not null then
+    select active_seconds into v_secs from game.member_progress where player_id = coalesce(p_who, p_reader) and stage_id = p_stage;
+    select attempts into v_try from game.team_progress where team_id = game.team_of(p_reader) and stage_id = p_stage;
+  end if;
+  v_text := replace(v_text, '{who}', coalesce(v_who, ''));
+  v_text := replace(v_text, '{minutes}', (coalesce(v_secs, 0) / 60)::text);
+  v_text := replace(v_text, '{tries}', coalesce(v_try, 0)::text);
+  return game.render_tokens(v_text, p_reader, p_stage);
+end $$;
+
+-- Deliver a message to one player and nudge their client to refetch.
+create or replace function game.deliver_message(p_to uuid, p_kind text, p_body text, p_stage uuid default null, p_scripted uuid default null)
+returns uuid language plpgsql as $$
+declare v_id uuid;
+begin
+  insert into game.messages (player_id, stage_id, kind, body, scripted_id)
+  values (p_to, p_stage, p_kind, p_body, p_scripted)
+  returning id into v_id;
+  update game.players set revision = revision + 1 where id = p_to;
+  return v_id;
+end $$;
+
+-- Fire any scripted messages on `p_stage` whose trigger `p_trigger` has just
+-- been met by `p_player`. Each rule fires at most once per player (or once per
+-- team for team-wide rules). Preview teams never receive scripted messages.
+create or replace function game.fire_scripted(p_player uuid, p_stage uuid, p_trigger text) returns int
+language plpgsql as $$
+declare
+  v_team    uuid := game.team_of(p_player);
+  v_preview boolean;
+  r         game.scripted_messages;
+  v_secs    int;
+  v_tries   int;
+  v_sent    int := 0;
+  v_to      uuid;
+begin
+  if v_team is null or p_stage is null then return 0; end if;
+  select is_preview into v_preview from game.teams where id = v_team;
+  if coalesce(v_preview, true) then return 0; end if;
+
+  for r in
+    select * from game.scripted_messages s
+    where s.stage_id = p_stage and s.enabled and s.trigger = p_trigger and btrim(s.body) <> ''
+    order by s.position, s.created_at
+  loop
+    if r.target = 'player' and r.target_player_id is distinct from p_player then continue; end if;
+    if r.target = 'team' then
+      if exists (select 1 from game.scripted_sent where scripted_id = r.id and team_id = v_team) then continue; end if;
+    elsif exists (select 1 from game.scripted_sent where scripted_id = r.id and player_id = p_player) then
+      continue;
+    end if;
+
+    if p_trigger = 'minutes' then
+      select active_seconds into v_secs from game.member_progress where player_id = p_player and stage_id = p_stage;
+      if coalesce(v_secs, 0) < greatest(r.threshold, 0) * 60 then continue; end if;
+    elsif p_trigger = 'attempts' then
+      select attempts into v_tries from game.team_progress where team_id = v_team and stage_id = p_stage;
+      if coalesce(v_tries, 0) < greatest(r.threshold, 1) then continue; end if;
+    end if;
+
+    insert into game.scripted_sent (scripted_id, team_id, player_id) values (r.id, v_team, p_player)
+    on conflict do nothing;
+    for v_to in
+      select id from game.players
+      where not is_preview and ((r.target = 'team' and team_id = v_team) or (r.target <> 'team' and id = p_player))
+    loop
+      perform game.deliver_message(v_to, r.kind, game.render_message(r.body, p_player, v_to, p_stage), p_stage, r.id);
+      v_sent := v_sent + 1;
+    end loop;
+    perform game.log_event(p_player, p_stage, 'scripted_sent',
+      jsonb_build_object('scriptedId', r.id, 'kind', r.kind, 'target', r.target, 'trigger', r.trigger));
+  end loop;
+  return v_sent;
+end $$;
+
 -- Stage-type dispatch --------------------------------------------------------
 -- Each stage type may define, in its own server.sql:
 --   game.view_<type>(stage uuid, player uuid) → jsonb   (what the player sees)
 --   game.act_<type>(stage uuid, player uuid, action text, payload jsonb) → jsonb
 --                                                        (must include "solved")
 --   game.live_<type>(stage uuid, player uuid) → jsonb   (GM-only live state)
--- Adding a new puzzle type never requires touching this file.
+-- `player` is the person acting; their team's shared state is reached through
+-- game.progress_state(player, stage). Adding a new puzzle type never requires
+-- touching this file.
 
 create or replace function game.dispatch_view(p_stage game.stages, p_player uuid) returns jsonb
 language plpgsql as $$
@@ -307,28 +517,52 @@ begin
   return coalesce(v, jsonb_build_object('solved', false));
 end $$;
 
+-- Live state for the control panel. `p_player` is any member of the team.
 create or replace function game.dispatch_live(p_stage game.stages, p_player uuid) returns jsonb
 language plpgsql as $$
 declare v jsonb;
 begin
   if to_regprocedure(format('game.%I(uuid,uuid)', 'live_' || p_stage.type)) is null then
-    select state into v from game.progress where player_id = p_player and stage_id = p_stage.id;
-    return coalesce(v, '{}'::jsonb);
+    return game.progress_state(p_player, p_stage.id) - 'members';
   end if;
   execute format('select game.%I($1, $2)', 'live_' || p_stage.type) into v using p_stage.id, p_player;
   return coalesce(v, '{}'::jsonb);
 end $$;
 
--- Progress state helpers used by stateful stage types.
+-- Progress state helpers used by stateful stage types ---------------------------
+-- The team shares one state object per stage. Types that need something per
+-- person (their own streak, their own click session) keep it under
+-- state.members[<player id>] via member_state / set_member_state.
+
 create or replace function game.progress_state(p_player uuid, p_stage uuid) returns jsonb
 language sql stable as $$
-  select coalesce((select state from game.progress where player_id = p_player and stage_id = p_stage), '{}'::jsonb)
+  select coalesce((select state from game.team_progress
+                   where team_id = game.team_of(p_player) and stage_id = p_stage), '{}'::jsonb)
 $$;
 
 create or replace function game.set_progress_state(p_player uuid, p_stage uuid, p_state jsonb) returns void
 language sql as $$
-  update game.progress set state = coalesce(p_state, '{}'::jsonb)
-  where player_id = p_player and stage_id = p_stage;
+  update game.team_progress set state = coalesce(p_state, '{}'::jsonb)
+  where team_id = game.team_of(p_player) and stage_id = p_stage;
+$$;
+
+create or replace function game.member_state(p_player uuid, p_stage uuid) returns jsonb
+language sql stable as $$
+  select coalesce(game.progress_state(p_player, p_stage) -> 'members' -> (p_player::text), '{}'::jsonb)
+$$;
+
+create or replace function game.set_member_state(p_player uuid, p_stage uuid, p_member jsonb) returns void
+language sql as $$
+  update game.team_progress
+  set state = coalesce(state, '{}'::jsonb) || jsonb_build_object('members',
+                coalesce(state -> 'members', '{}'::jsonb) || jsonb_build_object(p_player::text, coalesce(p_member, '{}'::jsonb)))
+  where team_id = game.team_of(p_player) and stage_id = p_stage;
+$$;
+
+-- Display name of a player (null-safe), for views that show who did what.
+create or replace function game.player_name(p_player uuid) returns text
+language sql stable as $$
+  select display_name from game.players where id = p_player
 $$;
 
 create or replace function game.epoch(p timestamptz default now()) returns float8

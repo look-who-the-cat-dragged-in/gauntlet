@@ -48,7 +48,7 @@
   color: var(--warning);
 }
 .shake {
-  animation: shake 420ms var(--ease);
+  animation: global(shake) 420ms var(--ease);
 }
 .success input {
   border-color: var(--success) !important;

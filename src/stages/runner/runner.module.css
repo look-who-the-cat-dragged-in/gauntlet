@@ -26,7 +26,7 @@
   place-items: center;
   background: rgba(8, 6, 14, 0.35);
   backdrop-filter: blur(1.5px);
-  animation: fade-in var(--dur) var(--ease);
+  animation: global(fade-in) var(--dur) var(--ease);
 }
 .card {
   display: flex;
@@ -39,7 +39,7 @@
   border: 1px solid rgba(255, 244, 220, 0.12);
   color: #fff3dc;
   text-align: center;
-  animation: pop-in var(--dur-slow) var(--ease-spring);
+  animation: global(pop-in) var(--dur-slow) var(--ease-spring);
   cursor: default;
 }
 .cardKicker {

@@ -5,7 +5,7 @@
   background: #0a0908;
   display: flex;
   flex-direction: column;
-  animation: fade-in var(--dur) var(--ease);
+  animation: global(fade-in) var(--dur) var(--ease);
   color: #f4efe4;
   touch-action: none;
 }

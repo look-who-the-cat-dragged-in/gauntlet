@@ -50,6 +50,12 @@ export default defineStage<WordwallPublic, WordwallSecret, WordwallView>({
       }),
     },
   ],
+  estimate({ secret: s }) {
+    // Counting at ~1.5 words a second, plus losing their place now and then.
+    const target = Math.max(1, s.target ?? 1);
+    const minutes = (target / 1.5 / 60) * 1.3 + 1;
+    return { minutes, high: minutes * 1.8, basis: `counting to #${target.toLocaleString('en-US')}` };
+  },
   Player: lazy(() => import('./Player')),
   Editor: lazy(() => import('./Editor')),
   summarize({ secret: s }, meta) {

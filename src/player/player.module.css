@@ -161,7 +161,7 @@
   width: 100%;
   margin: 0 auto;
   padding: clamp(28px, 6vw, 64px) var(--gutter) calc(64px + var(--safe-bottom));
-  animation: rise-in var(--dur-slow) var(--ease-out);
+  animation: global(rise-in) var(--dur-slow) var(--ease-out);
 }
 .narrow {
   max-width: 760px;
@@ -241,7 +241,7 @@
 }
 .signinCard {
   width: min(420px, 100%);
-  animation: rise-in var(--dur-slow) var(--ease-out);
+  animation: global(rise-in) var(--dur-slow) var(--ease-out);
 }
 .signinEmblem {
   width: 56px;
@@ -328,7 +328,7 @@
 }
 .screenInner {
   max-width: 460px;
-  animation: rise-in var(--dur-slow) var(--ease-out);
+  animation: global(rise-in) var(--dur-slow) var(--ease-out);
 }
 .screenIcon {
   width: 56px;
@@ -376,11 +376,11 @@
   background: radial-gradient(600px 400px at 50% 45%, rgba(116, 209, 156, 0.14), transparent 70%), rgba(10, 9, 7, 0.86);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  animation: fade-in 300ms var(--ease);
+  animation: global(fade-in) 300ms var(--ease);
   text-align: center;
 }
 .solvedInner {
-  animation: pop-in 520ms var(--ease-spring);
+  animation: global(pop-in) 520ms var(--ease-spring);
 }
 .ring {
   width: 104px;
@@ -528,7 +528,7 @@
   max-width: 640px;
   position: relative;
   z-index: 1;
-  animation: rise-in 700ms var(--ease-out);
+  animation: global(rise-in) 700ms var(--ease-out);
 }
 .completeEyebrow {
   font-size: 12px;
@@ -582,4 +582,411 @@
   inset: 0;
   pointer-events: none;
   z-index: 0;
+}
+
+/* ===================================================================== */
+/* Team play                                                              */
+/* ===================================================================== */
+
+.backBtn {
+  margin-left: -8px;
+}
+/* The header hides the brand name on small screens; the back button keeps its label. */
+.brand .backBtn span {
+  display: inline;
+}
+
+/* Teammates in the header */
+.mates {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 4px;
+}
+.mate {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--text-2);
+  cursor: default;
+}
+.mate:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.mateDot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--text-3);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.whoChip .mateDot {
+  position: static;
+  display: inline-block;
+  box-shadow: none;
+}
+.mateDot.on {
+  background: var(--success);
+}
+.mateDot.idle {
+  background: var(--warning);
+}
+
+/* The board */
+.boardHead {
+  margin-bottom: 28px;
+}
+.boardHead .eyebrow {
+  cursor: default;
+  user-select: none;
+}
+.boardSub {
+  margin-top: 12px;
+  max-width: 60ch;
+  color: var(--text-2);
+  font-size: 16px;
+  line-height: 1.6;
+}
+.whoWhere {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.whoChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13px;
+  color: var(--text-3);
+}
+.whoChip b {
+  color: var(--text);
+  font-weight: 600;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+}
+.card {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  animation: global(rise-in) var(--dur-slow) var(--ease-out) both;
+  transition:
+    border-color var(--dur) var(--ease),
+    transform var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+.card:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow);
+}
+.card:focus-visible {
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+.cardDone {
+  cursor: default;
+  opacity: 0.62;
+}
+.cardIcon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: hsl(var(--hue) 60% 60% / 0.14);
+  color: hsl(var(--hue) 75% 72%);
+}
+.cardIcon svg {
+  width: 21px;
+  height: 21px;
+}
+.cardText {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.cardKicker {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.cardTitle {
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 520;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  color: var(--text);
+}
+.cardState {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.cardState svg {
+  width: 14px;
+  height: 14px;
+}
+.cardDone .cardState {
+  color: var(--success);
+}
+.miniAvatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font-size: 9px;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.doneHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 36px 0 12px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--success);
+}
+.doneHead svg {
+  width: 15px;
+  height: 15px;
+}
+.alsoHere {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--info-soft);
+  color: var(--info);
+  font-size: 13px;
+}
+.alsoHere svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Duck parade (easter egg) */
+.parade {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(24px + var(--safe-bottom));
+  height: 60px;
+  pointer-events: none;
+  z-index: var(--z-toast);
+}
+.parade span {
+  position: absolute;
+  bottom: 0;
+  left: -60px;
+  animation: waddle 5.2s linear forwards;
+}
+.parade em {
+  position: absolute;
+  bottom: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-serif);
+  color: var(--accent);
+  animation: global(fade-in) 600ms 1.4s both;
+}
+@keyframes waddle {
+  0% {
+    transform: translateX(0) rotate(-6deg);
+  }
+  25% {
+    transform: translateX(28vw) rotate(6deg);
+  }
+  50% {
+    transform: translateX(56vw) rotate(-6deg);
+  }
+  75% {
+    transform: translateX(84vw) rotate(6deg);
+  }
+  100% {
+    transform: translateX(calc(100vw + 120px)) rotate(-6deg);
+  }
+}
+
+/* Waiting for the teammate */
+.waitEmblem {
+  margin: 0 auto 22px;
+  display: block;
+  animation: breathe 2.6s ease-in-out infinite;
+}
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+.waitNote {
+  margin: 18px auto 0;
+  max-width: 46ch;
+  color: var(--text-2);
+}
+.roster {
+  margin: 26px auto 0;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+.rosterRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.rosterName {
+  flex: 1;
+  font-weight: 600;
+}
+.rosterState {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.rosterState svg {
+  width: 14px;
+  height: 14px;
+}
+.joined .rosterState {
+  color: var(--success);
+}
+.waitHint {
+  margin-top: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.waitHint svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* The finale: where the prize is buried */
+.finale {
+  margin: 30px auto 0;
+  max-width: 460px;
+  padding: 22px 22px 20px;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--accent-line);
+  background:
+    radial-gradient(400px 200px at 50% 0%, var(--accent-soft), transparent 70%),
+    var(--surface);
+  box-shadow: var(--shadow-lg);
+  animation: global(pop-in) 700ms 300ms var(--ease-spring) both;
+}
+.finaleKicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.finaleKicker svg {
+  width: 15px;
+  height: 15px;
+}
+.finaleCoords {
+  margin-top: 12px;
+  font-family: var(--font-mono);
+  font-size: clamp(20px, 5.4vw, 26px);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text);
+  user-select: all;
+  -webkit-user-select: all;
+}
+.finaleDms {
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  color: var(--text-3);
+  user-select: all;
+  -webkit-user-select: all;
+}
+.finaleNote {
+  margin-top: 14px;
+  color: var(--text-2);
+}
+.finaleActions {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.finaleLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 600;
+  font-size: 14.5px;
+  text-decoration: none;
+}
+.finaleLink svg {
+  width: 16px;
+  height: 16px;
 }

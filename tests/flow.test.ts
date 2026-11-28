@@ -6,6 +6,8 @@ const ids: Record<string, string> = {};
 
 beforeAll(async () => {
   f = await makeFixture();
+  // These suites are about the original one-at-a-time flow.
+  await f.setMode('path');
   for (const [name, answer] of [
     ['A', 'alpha'],
     ['B', 'bravo'],
@@ -65,9 +67,12 @@ describe('sign-in & sessions', () => {
 describe('progression', () => {
   let token: string;
   let alexId: string;
+  let alexTeam: string;
   beforeAll(async () => {
     token = await f.login('alex', 'REDFOX7');
-    alexId = (await f.admin('admin_dashboard')).players.find((x: any) => x.username === 'alex').id;
+    const alex = (await f.admin('admin_dashboard')).players.find((x: any) => x.username === 'alex');
+    alexId = alex.id;
+    alexTeam = alex.teamId;
   });
 
   it('starts on the first live stage with a number', async () => {
@@ -82,10 +87,11 @@ describe('progression', () => {
     const right = await f.act(token, ids.A, 'submit', { answer: '  ALPHA ' });
     expect(right).toMatchObject({ ok: true, solved: true });
     expect((await f.state(token)).stage.id).toBe(ids.B);
-    const detail = await f.admin('admin_player', { p_id: alexId });
+    const detail = await f.admin('admin_team', { p_id: alexTeam });
     const a = detail.timeline.find((t: any) => t.stageId === ids.A);
     expect(a.attempts).toBe(2);
     expect(a.solvedAt).toBeTruthy();
+    expect(a.solvedByPlayer).toBe(alexId);
     expect(detail.events.some((e: any) => e.kind === 'attempt' && e.data.value === 'nope')).toBe(true);
   });
 
@@ -127,26 +133,27 @@ describe('progression', () => {
     const st = await f.state(token);
     expect(st.status).toBe('complete');
     expect(st.complete.body).toContain('alex');
-    const alex = (await f.admin('admin_dashboard')).players.find((x: any) => x.username === 'alex');
-    expect(alex.completedAt).toBeTruthy();
+    const team = (await f.admin('admin_dashboard')).teams.find((x: any) => x.id === alexTeam);
+    expect(team.completedAt).toBeTruthy();
   });
 
   it('GM can un-solve and skip stages for a player', async () => {
-    await f.admin('admin_progress_set', { p_player: alexId, p_stage: ids.A, p_solved: false });
+    await f.admin('admin_team_progress_set', { p_team: alexTeam, p_stage: ids.A, p_solved: false });
     const st = await f.state(token);
     expect(st.stage.id).toBe(ids.A);
-    await f.admin('admin_progress_set', { p_player: alexId, p_stage: ids.A, p_solved: true });
+    await f.admin('admin_team_progress_set', { p_team: alexTeam, p_stage: ids.A, p_solved: true });
     expect((await f.state(token)).status).toBe('complete');
   });
 
   it('heartbeats accrue active time and expose a change stamp', async () => {
-    await f.admin('admin_progress_set', { p_player: alexId, p_stage: ids.B, p_solved: false });
+    await f.admin('admin_team_progress_set', { p_team: alexTeam, p_stage: ids.B, p_solved: false });
     const hb1 = await f.anon('player_heartbeat', { p_token: token, p_visible: true });
     await f.db.sql(`update game.sessions set last_active_at = now() - interval '20 seconds' where ended_at is null`);
-    const hb2 = await f.anon('player_heartbeat', { p_token: token, p_visible: true });
+    // Time accrues to the stage the player reports having open.
+    const hb2 = await f.anon('player_heartbeat', { p_token: token, p_visible: true, p_stage_id: ids.B });
     expect(hb2.stageId).toBe(ids.B);
     expect(hb2.stamp).toBe(hb1.stamp);
-    const detail = await f.admin('admin_player', { p_id: alexId });
+    const detail = await f.admin('admin_team', { p_id: alexTeam });
     expect(detail.timeline.find((t: any) => t.stageId === ids.B).activeSeconds).toBeGreaterThanOrEqual(19);
     await f.admin('admin_stage_save', { p_id: ids.B, p_title: 'Stage B!', p_public: null, p_secret: null });
     const hb3 = await f.anon('player_heartbeat', { p_token: token, p_visible: true });

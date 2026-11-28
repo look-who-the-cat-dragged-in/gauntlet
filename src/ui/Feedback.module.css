@@ -50,7 +50,7 @@
   background: currentColor;
 }
 .live .dot {
-  animation: pulse-dot 1.8s infinite;
+  animation: global(pulse-dot) 1.8s infinite;
 }
 
 /* Spinner */
@@ -61,7 +61,7 @@
   border-radius: 50%;
   border: 2px solid var(--border-strong);
   border-top-color: var(--accent);
-  animation: spin 0.75s linear infinite;
+  animation: global(spin) 0.75s linear infinite;
 }
 .center {
   flex: 1;
