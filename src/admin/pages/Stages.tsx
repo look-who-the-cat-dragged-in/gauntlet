@@ -16,6 +16,8 @@ import { phasesOf, resolveEstimate } from '../budget';
 import { Avatar, PageHeader, StageIcon } from '../components/bits';
 import { BudgetPanel } from '../components/BudgetPanel';
 import { openPreview } from '../preview';
+import { themeModule } from '../../themes/registry';
+import { sectionIndexOf } from '../sections';
 import s from '../admin.module.css';
 
 export function Stages() {
@@ -41,13 +43,18 @@ export function Stages() {
 
   const players = dash.data?.players ?? [];
   const teams = dash.data?.teams ?? [];
-  const mode = dash.data?.settings.playMode ?? 'board';
+  const campaign = dash.data?.campaign;
+  const mode = campaign?.playMode ?? 'board';
+  const theme = themeModule(campaign?.theme);
+  // Only this puzzle's teams can be affected by reordering its stages.
+  const puzzleTeams = teams.filter((t) => t.campaignId === campaign?.id);
   const name = (id: string) => players.find((p) => p.id === id)?.displayName ?? '';
 
   /** After a structural change, tell the GM which teams' boards changed. */
   const reportMoves = async (before: Map<string, string>) => {
-    const fresh = await qc.fetchQuery({ queryKey: keys.dashboard, queryFn: adminApi.dashboard });
-    for (const t of fresh.teams) {
+    const cid = campaign?.id ?? null;
+    const fresh = await qc.fetchQuery({ queryKey: keys.dashboard(cid), queryFn: () => adminApi.dashboard(cid) });
+    for (const t of fresh.teams.filter((x) => x.campaignId === fresh.campaign.id)) {
       const was = before.get(t.id);
       const now = [...t.availableIds].sort().join(',');
       if (was !== undefined && was !== now && t.unlockedAt) {
@@ -56,13 +63,13 @@ export function Stages() {
       }
     }
   };
-  const snapshot = () => new Map(teams.map((t) => [t.id, [...t.availableIds].sort().join(',')]));
+  const snapshot = () => new Map(puzzleTeams.map((t) => [t.id, [...t.availableIds].sort().join(',')]));
 
   const persistOrder = async (next: StageListItem[]) => {
     const before = snapshot();
     setOrder(next);
     try {
-      await adminApi.reorder(next.map((x) => x.id));
+      await adminApi.reorder(next.map((x) => x.id), campaign?.id ?? null);
       await qc.invalidateQueries({ queryKey: ['gm'] });
       await reportMoves(before);
     } catch (err) {
@@ -125,7 +132,7 @@ export function Stages() {
 
       {order.length > 0 && dash.data && (
         <div style={{ marginBottom: 18 }}>
-          <BudgetPanel stages={order} mode={mode} targetMinutes={dash.data.settings.targetMinutes} />
+          <BudgetPanel stages={order} mode={mode} targetMinutes={dash.data.campaign.targetMinutes} campaignId={dash.data.campaign.id} />
         </div>
       )}
 
@@ -153,6 +160,7 @@ export function Stages() {
                   index={i}
                   count={order.length}
                   section={mode === 'board' && st.enabled && st.checkpoint ? sectionOf(order, st.id) : null}
+                  where={campaign && theme.describePlacement ? safe(() => theme.describePlacement!({ ...theme.defaultConfig(), ...campaign.themeConfig }, st.placement ?? {}, sectionIndexOf(order, st.id))) ?? null : null}
                   playersHere={st.viewers.map(name).filter(Boolean)}
                   onToggle={(v) => requestToggle(st, v)}
                   onMove={(d) => void persistOrder(arrayMove(order, i, i + d))}
@@ -180,6 +188,7 @@ export function Stages() {
           if (!o && params.get('add')) setParams({}, { replace: true });
         }}
         onCreated={(id) => navigate(stageLink(id))}
+        campaignId={campaign?.id ?? null}
       />
 
       <ConfirmDialog
@@ -217,6 +226,7 @@ function StageRow({
   index,
   count,
   section,
+  where,
   playersHere,
   onToggle,
   onMove,
@@ -230,6 +240,8 @@ function StageRow({
   count: number;
   /** Set on checkpoints: the section this stage starts. */
   section: number | null;
+  /** Where it sits in the puzzle's theme ("Asked by Doris"). */
+  where?: string | null;
   playersHere: string[];
   onToggle: (v: boolean) => void;
   onMove: (d: number) => void;
@@ -279,6 +291,7 @@ function StageRow({
             </span>
           )}
         </div>
+        {where && <div className={s.placementLine}>{where}</div>}
       </Link>
       <div className={`${s.stageStats} ${s.hideSm}`}>
         {playersHere.length > 0 && (

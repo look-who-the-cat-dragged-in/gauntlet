@@ -20,7 +20,7 @@ export function Messages() {
   const d = dash.data;
   const list = msgs.data.filter((m) => filter === 'all' || !m.seenAt);
   const player = (id?: string) => d.players.find((p) => p.id === id);
-  const stage = (id: string | null) => d.stages.find((x) => x.id === id);
+  const stage = (id: string | null) => (id && d.stageTitles?.[id] ? { id, title: d.stageTitles[id] } : undefined);
 
   return (
     <>

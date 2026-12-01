@@ -259,3 +259,76 @@ end $$;
 create or replace trigger stages_bump_revision
   after insert or update or delete on game.stages
   for each statement execute function game.tg_bump_revision();
+
+-- ---------------------------------------------------------------------------
+-- v3 · Puzzles (campaigns)
+-- One database can now run several independent puzzles at once — say, one for
+-- the siblings, one for the parents and one for the in-laws — each with its
+-- own stages, its own theme, its own finish screen and its own hidden prize.
+-- Every team plays exactly one puzzle; every stage belongs to exactly one.
+-- Older databases are upgraded by 05_migrate.sql: everything that existed
+-- becomes the first puzzle, so nothing changes for teams already playing.
+--
+-- theme         'classic' · the original board / path
+--               'island'  · a little island of residents who each need help
+--               'escape'  · an escape-room building, one floor per section
+-- theme_config  presentation only (island name, residents, floor names…).
+--               Sent to players, so never put an answer in it.
+-- ---------------------------------------------------------------------------
+create table if not exists game.campaigns (
+  id                 uuid primary key default gen_random_uuid(),
+  name               text not null default 'Puzzle',
+  title              text not null default 'The Gauntlet',
+  tagline            text not null default '',
+  theme              text not null default 'classic' check (theme ~ '^[a-z][a-z0-9_]{1,30}$'),
+  theme_config       jsonb not null default '{}'::jsonb,
+  play_mode          text not null default 'board' check (play_mode in ('board', 'path')),
+  show_stage_numbers boolean not null default true,
+  show_stage_total   boolean not null default false,
+  waiting_note       text not null default '',
+  complete_title     text not null default 'You made it.',
+  complete_body      text not null default 'Every stage, solved. Well played, {player}.',
+  complete_image     text,
+  finale_lat         double precision,
+  finale_lng         double precision,
+  finale_label       text not null default '',
+  finale_note        text not null default '',
+  finale_map_link    boolean not null default true,
+  target_minutes     int not null default 150,
+  position           int not null default 0,
+  gm_notes           text not null default '',
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now()
+);
+
+alter table game.stages add column if not exists campaign_id uuid references game.campaigns (id) on delete cascade;
+alter table game.teams  add column if not exists campaign_id uuid references game.campaigns (id) on delete restrict;
+-- placement   where the stage lives inside its puzzle's theme: which island
+--             resident asks for it, or which object on which escape-room
+--             floor hides it. Presentation only — sent to players.
+alter table game.stages add column if not exists placement jsonb not null default '{}'::jsonb;
+create index if not exists stages_campaign_order_idx on game.stages (campaign_id, position, created_at);
+create index if not exists teams_campaign_idx on game.teams (campaign_id);
+
+alter table game.campaigns enable row level security;
+
+-- Safety net: anything inserted without a puzzle lands in the first one, so
+-- older code paths (and older tests) keep working unchanged.
+create or replace function game.tg_default_campaign() returns trigger
+language plpgsql as $$
+begin
+  if new.campaign_id is null then
+    select id into new.campaign_id from game.campaigns order by position, created_at limit 1;
+  end if;
+  return new;
+end $$;
+
+create or replace trigger stages_default_campaign
+  before insert on game.stages for each row execute function game.tg_default_campaign();
+create or replace trigger teams_default_campaign
+  before insert on game.teams for each row execute function game.tg_default_campaign();
+
+-- Changing a puzzle's copy or theme is something players can see.
+create or replace trigger campaigns_bump_revision
+  after insert or update or delete on game.campaigns
+  for each statement execute function game.tg_bump_revision();

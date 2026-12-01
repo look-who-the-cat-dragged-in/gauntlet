@@ -1,0 +1,515 @@
+/* Island theme · player board and the banner above each challenge. */
+.wrap {
+  width: min(100%, 860px);
+  margin: 0 auto;
+  padding: 18px var(--gutter) calc(40px + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.head {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.kicker {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.name {
+  font-family: var(--font-serif);
+  font-size: clamp(28px, 6vw, 40px);
+  margin: 0;
+  line-height: 1.05;
+}
+.meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.meterLabel {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.meterNum {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-3);
+}
+.hearts {
+  display: inline-flex;
+  gap: 3px;
+}
+.heartSlot {
+  position: relative;
+  width: 18px;
+  height: 18px;
+}
+.heartSlot svg {
+  width: 18px;
+  height: 18px;
+}
+.heartBg {
+  color: var(--surface-3);
+  fill: var(--surface-3);
+}
+.heartFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  overflow: hidden;
+  color: #ff5d8f;
+  transition: width var(--dur-slow) var(--ease-out);
+}
+.heartFill svg {
+  fill: #ff5d8f;
+}
+.mates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.mate {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.dot.on {
+  background: var(--success);
+}
+.dot.idle {
+  background: var(--warning);
+}
+
+/* ---- the scene: a square, so % positions match the SVG's 1000-unit grid ---- */
+.scene {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 28px;
+  overflow: hidden;
+  box-shadow: 0 30px 60px -30px #0009, inset 0 0 0 1px #ffffff14;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+.art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.wave {
+  animation: islandWave 4s ease-in-out infinite alternate;
+}
+@keyframes islandWave {
+  from {
+    transform: translateX(-6px);
+    opacity: 0.3;
+  }
+  to {
+    transform: translateX(6px);
+    opacity: 1;
+  }
+}
+.sun {
+  transition: transform var(--dur) var(--ease);
+}
+.build {
+  position: absolute;
+  width: 11%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -92%);
+  animation: islandPop 600ms var(--ease-spring) both;
+  pointer-events: none;
+}
+@keyframes islandPop {
+  from {
+    transform: translate(-50%, -92%) scale(0.2);
+    opacity: 0;
+  }
+}
+
+.resident {
+  position: absolute;
+  transform: translate(-50%, -88%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  width: 12%;
+  animation: islandWander var(--w, 7s) ease-in-out var(--d, 0s) infinite alternate;
+  -webkit-tap-highlight-color: transparent;
+}
+.resident svg {
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 4px 2px #0004);
+}
+.body {
+  position: relative;
+  width: 78%;
+  animation: islandBob 1.6s ease-in-out var(--d, 0s) infinite;
+}
+@keyframes islandBob {
+  50% {
+    transform: translateY(-3%);
+  }
+}
+@keyframes islandWander {
+  0% {
+    translate: -14% 0;
+  }
+  100% {
+    translate: 14% 2%;
+  }
+}
+.resident:focus-visible .tag {
+  outline: 2px solid var(--accent);
+}
+.tag {
+  margin-top: -4px;
+  font-size: clamp(9px, 1.7vw, 12px);
+  font-weight: 650;
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  background: #ffffffe6;
+  color: #2b2b2b;
+  white-space: nowrap;
+  max-width: 210%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 2px 4px #0003;
+}
+.badge {
+  position: absolute;
+  top: -2%;
+  right: -12%;
+  display: flex;
+  pointer-events: none;
+}
+.bang,
+.helper,
+.heart {
+  display: inline-grid;
+  place-items: center;
+  min-width: clamp(16px, 3.4vw, 26px);
+  height: clamp(16px, 3.4vw, 26px);
+  border-radius: var(--radius-full);
+  font-weight: 800;
+  font-size: clamp(10px, 2vw, 15px);
+  box-shadow: 0 2px 6px #0004;
+}
+.bang {
+  background: #ffd23f;
+  color: #4a3300;
+  animation: islandBounce 1s var(--ease) infinite;
+}
+.helper {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  padding: 0 4px;
+}
+.heart {
+  background: #ff5d8f;
+  color: #fff;
+}
+.heart svg {
+  width: 60%;
+  height: 60%;
+  fill: #fff;
+}
+@keyframes islandBounce {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+.asking .tag {
+  background: #fff6cf;
+}
+.notice {
+  position: absolute;
+  width: 10%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -90%);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.notice .bang {
+  position: absolute;
+  top: -8px;
+  right: -6px;
+}
+
+/* sky moods */
+.sunset {
+  filter: saturate(1.15) hue-rotate(-8deg) brightness(1.02);
+}
+.sunset::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #ff9f4340, transparent 45%, #c4456930);
+  pointer-events: none;
+}
+.night::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 55%, transparent 40%, #0a1a3366 100%);
+  pointer-events: none;
+}
+
+/* ---- conversation sheet ---- */
+.sheetBack {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: var(--overlay, #0008);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: islandFade 160ms ease both;
+}
+@keyframes islandFade {
+  from {
+    opacity: 0;
+  }
+}
+.sheet {
+  position: relative;
+  width: min(560px, 100%);
+  margin: 0 auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 24px 24px 0 0;
+  padding: 22px 20px calc(22px + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: islandUp 260ms var(--ease-out) both;
+}
+@media (min-width: 700px) {
+  .sheetBack {
+    align-items: center;
+  }
+  .sheet {
+    border-radius: 24px;
+  }
+}
+@keyframes islandUp {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+.close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  background: none;
+  border: 0;
+  color: var(--text-3);
+  cursor: pointer;
+  padding: 6px;
+}
+.talk {
+  display: flex;
+  gap: 14px;
+  align-items: flex-end;
+}
+.talkAvatar {
+  flex: none;
+}
+.speech {
+  position: relative;
+  background: #fffdf5;
+  color: #2b2b2b;
+  border-radius: 18px;
+  padding: 12px 14px;
+  font-size: 16px;
+  line-height: 1.45;
+  margin-bottom: 28px;
+  flex: 1;
+}
+.speech::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  bottom: 16px;
+  border: 8px solid transparent;
+  border-right-color: #fffdf5;
+  border-left: 0;
+}
+.speech p {
+  margin: 4px 0 0;
+}
+.speaker {
+  font-weight: 750;
+  font-size: 13px;
+  color: #8a5a37;
+}
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+}
+.busy,
+.more {
+  font-size: 13px;
+  color: var(--text-3);
+  text-align: center;
+}
+.noticeHead {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 700;
+  font-size: 18px;
+}
+.noticeList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.noticeList button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.noticeList svg {
+  width: 16px;
+  color: #ff5d8f;
+  fill: #ff5d8f;
+}
+.noticeDone {
+  opacity: 0.55;
+  cursor: default !important;
+}
+.noticeGo {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+/* ---- easter eggs ---- */
+.duckRain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.duckRain span {
+  position: absolute;
+  top: -10%;
+  font-size: clamp(18px, 4vw, 30px);
+  animation: islandDuckFall 2.8s linear both;
+}
+@keyframes islandDuckFall {
+  to {
+    transform: translateY(1100%) rotate(240deg);
+  }
+}
+.bottle {
+  position: absolute;
+  left: 6%;
+  bottom: 5%;
+  background: none;
+  border: 0;
+  font-size: clamp(16px, 3vw, 22px);
+  cursor: pointer;
+  animation: islandBottle 3.4s ease-in-out infinite alternate;
+  opacity: 0.85;
+}
+@keyframes islandBottle {
+  to {
+    transform: translate(10px, -6px) rotate(18deg);
+  }
+}
+.bottleNote {
+  position: absolute;
+  left: 50%;
+  bottom: 6%;
+  transform: translateX(-50%);
+  width: min(80%, 360px);
+  background: #fff8e1;
+  color: #4a3300;
+  border: 1px solid #e7cf8d;
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 14px;
+  cursor: pointer;
+  box-shadow: 0 10px 24px #0005;
+}
+
+/* ---- banner above a challenge ---- */
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, #69c25a 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, #69c25a 30%, transparent);
+  font-size: 14px;
+  color: var(--text-2);
+  margin-bottom: 10px;
+}
+.banner b {
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .resident,
+  .body,
+  .bang,
+  .wave,
+  .bottle {
+    animation: none;
+  }
+}

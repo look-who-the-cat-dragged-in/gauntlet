@@ -14,7 +14,8 @@
     "skipLibCheck": true,
     "noEmit": true,
     "allowJs": true,
-    "types": ["node"]
+    "types": ["node", "vite/client"],
+    "jsx": "react-jsx"
   },
   "include": ["vite.config.ts", "dev", "tests", "scripts"]
 }

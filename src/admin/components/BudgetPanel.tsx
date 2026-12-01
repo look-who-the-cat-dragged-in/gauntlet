@@ -16,11 +16,12 @@ const fmt = (m: number) => (Number.isFinite(m) ? fmtDuration(m * 60) : '∞');
  * alone vs. the team working in parallel, against your target, with warnings
  * for anything that blows the budget or depends heavily on luck.
  */
-export function BudgetPanel({ stages, mode, targetMinutes }: { stages: StageListItem[]; mode: PlayMode; targetMinutes: number }) {
+export function BudgetPanel({ stages, mode, targetMinutes, campaignId }: { stages: StageListItem[]; mode: PlayMode; targetMinutes: number; campaignId: string }) {
   const [team, setTeam] = useState(2);
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<number | null>(targetMinutes);
-  const save = useGmMutation(adminApi.saveSettings, { success: 'Target saved' });
+  // v3: each puzzle has its own time budget.
+  const save = useGmMutation((minutes: number) => adminApi.saveCampaign(campaignId, { targetMinutes: minutes }), { success: 'Target saved' });
   const b = computeBudget(stages, mode, team, targetMinutes);
   const ratio = targetMinutes ? b.teamMinutes / targetMinutes : 0;
   const tone = ratio > 1.15 ? 'danger' : ratio < 0.5 ? 'info' : 'success';
@@ -50,7 +51,7 @@ export function BudgetPanel({ stages, mode, targetMinutes }: { stages: StageList
               <NumberInput integer min={10} max={100000} value={target} onChange={setTarget} suffix="min" />
             </div>
             {target != null && target !== targetMinutes && (
-              <Button size="sm" variant="primary" loading={save.isPending} onClick={() => save.mutate([{ targetMinutes: target }])}>
+              <Button size="sm" variant="primary" loading={save.isPending} onClick={() => save.mutate([target])}>
                 Save
               </Button>
             )}

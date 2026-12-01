@@ -1,23 +1,43 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { ApiError, backend } from '../lib/backend';
 import { usePageVisible } from '../lib/hooks';
+import type { ThemeConfig, ThemeId } from '../themes/types';
 import type { StageMetaInfo } from '../stages/types';
 import { useToast } from '../ui';
+import { useCampaignId } from './campaign';
 
 /* ---------- Types (mirror the JSON built in db/core/40_admin_api.sql) ---------- */
 
 export type PlayMode = 'board' | 'path';
 
+/** Site-wide settings: the sign-in screen and defaults every puzzle shares. */
 export interface Settings {
   title: string;
   tagline: string;
   signinNote: string;
+  defaultAttemptsPerMinute: number;
+  revision: number;
+  updatedAt: string;
+}
+
+/**
+ * One puzzle (a "campaign" in the database): its own stages, theme, finish
+ * screen and hidden prize. Each team plays exactly one.
+ */
+export interface Campaign {
+  id: string;
+  /** What you call it in the control panel ("Mom & Dad"). */
+  name: string;
+  /** What its players see in the header. */
+  title: string;
+  tagline: string;
+  theme: ThemeId;
+  themeConfig: ThemeConfig;
   completeTitle: string;
   completeBody: string;
   completeImage: string | null;
   showStageNumbers: boolean;
   showStageTotal: boolean;
-  defaultAttemptsPerMinute: number;
   playMode: PlayMode;
   finaleLat: number | null;
   finaleLng: number | null;
@@ -27,9 +47,17 @@ export interface Settings {
   waitingNote: string;
   /** The game master's time budget for a full team, in minutes. */
   targetMinutes: number;
-  revision: number;
+  position: number;
+  gmNotes: string;
+  stageCount: number;
+  liveCount: number;
+  teamCount: number;
+  createdAt: string;
   updatedAt: string;
 }
+
+/** Where a stage sits in its puzzle's theme (island resident, escape-room object…). */
+export type Placement = Record<string, any>;
 
 export interface StageSummary {
   id: string;
@@ -37,6 +65,8 @@ export interface StageSummary {
   title: string;
   enabled: boolean;
   position: number;
+  campaignId: string;
+  placement: Placement;
   number: number | null;
   checkpoint: boolean;
   estMinutes: number | null;
@@ -133,6 +163,8 @@ export interface TeamSummary {
   id: string;
   name: string;
   isTest: boolean;
+  /** The puzzle this team plays. */
+  campaignId: string;
   requireAll: boolean;
   createdAt: string;
   unlockedAt: string | null;
@@ -159,7 +191,13 @@ export interface GameEvent {
 export interface Dashboard {
   serverTime: string;
   settings: Settings;
+  /** The puzzle the control panel is scoped to. */
+  campaign: Campaign;
+  campaigns: Campaign[];
+  /** The current puzzle's stages. */
   stages: StageSummary[];
+  /** Every stage title in every puzzle, for naming things in feeds. */
+  stageTitles: Record<string, string>;
   teams: TeamSummary[];
   players: PlayerSummary[];
   events: GameEvent[];
@@ -246,18 +284,29 @@ const rpc = <T,>(fn: string, args?: Record<string, unknown>) => backend().rpc<T>
 
 export const adminApi = {
   whoami: () => rpc<WhoAmI>('admin_whoami'),
-  dashboard: () => rpc<Dashboard>('admin_dashboard'),
+  dashboard: (campaignId: string | null = null) => rpc<Dashboard>('admin_dashboard', { p_campaign: campaignId }),
 
-  stages: () => rpc<StageListItem[]>('admin_stages'),
+  stages: (campaignId: string | null = null) => rpc<StageListItem[]>('admin_stages', { p_campaign: campaignId }),
   stage: (id: string) => rpc<StageDetail>('admin_stage', { p_id: id }),
-  createStage: (type: string, title: string, pub: unknown, secret: unknown, after?: string) =>
-    rpc<StageRecord>('admin_stage_create', { p_type: type, p_title: title, p_public: pub, p_secret: secret, p_after: after ?? null }),
+  createStage: (type: string, title: string, pub: unknown, secret: unknown, after?: string, campaignId?: string | null, placement?: Placement) =>
+    rpc<StageRecord>('admin_stage_create', {
+      p_type: type,
+      p_title: title,
+      p_public: pub,
+      p_secret: secret,
+      p_after: after ?? null,
+      p_campaign: campaignId ?? null,
+      p_placement: placement ?? null,
+    }),
+  /** Copy a stage (as a draft) to the end of another puzzle. */
+  copyStageTo: (id: string, campaignId: string) => rpc<StageRecord>('admin_stage_copy_to', { p_id: id, p_campaign: campaignId }),
   saveStage: (id: string, title: string, pub: unknown, secret: unknown, gmNotes: string) =>
     rpc<StageRecord>('admin_stage_save', { p_id: id, p_title: title, p_public: pub, p_secret: secret, p_gm_notes: gmNotes }),
   /** Checkpoint flag and/or the GM's own estimate (null clears it). */
-  stageMeta: (id: string, patch: { checkpoint?: boolean; estMinutes?: number | null }) => rpc<StageRecord>('admin_stage_meta', { p_id: id, p: patch }),
+  stageMeta: (id: string, patch: { checkpoint?: boolean; estMinutes?: number | null; placement?: Placement }) =>
+    rpc<StageRecord>('admin_stage_meta', { p_id: id, p: patch }),
   setEnabled: (id: string, enabled: boolean) => rpc<StageRecord>('admin_stage_set_enabled', { p_id: id, p_enabled: enabled }),
-  reorder: (ids: string[]) => rpc('admin_stage_reorder', { p_ids: ids }),
+  reorder: (ids: string[], campaignId: string | null = null) => rpc('admin_stage_reorder', { p_ids: ids, p_campaign: campaignId }),
   duplicate: (id: string) => rpc<StageRecord>('admin_stage_duplicate', { p_id: id }),
   deleteStage: (id: string) => rpc<{ ok: boolean; mediaPaths: string[] }>('admin_stage_delete', { p_id: id }),
   previewSession: (stageId: string) => rpc<{ token: string }>('admin_preview_session', { p_stage: stageId }),
@@ -268,9 +317,9 @@ export const adminApi = {
   rearmScripted: (id: string) => rpc<{ count: number }>('admin_scripted_rearm', { p_id: id }),
 
   team: (id: string) => rpc<TeamDetail>('admin_team', { p_id: id }),
-  createTeam: (name: string, isTest: boolean, requireAll = true) =>
-    rpc<TeamSummary>('admin_team_create', { p_name: name, p_is_test: isTest, p_require_all: requireAll }),
-  updateTeam: (id: string, patch: { name?: string; isTest?: boolean; requireAll?: boolean; gmNotes?: string }) =>
+  createTeam: (name: string, isTest: boolean, requireAll = true, campaignId: string | null = null) =>
+    rpc<TeamSummary>('admin_team_create', { p_name: name, p_is_test: isTest, p_require_all: requireAll, p_campaign: campaignId }),
+  updateTeam: (id: string, patch: { name?: string; isTest?: boolean; requireAll?: boolean; gmNotes?: string; campaignId?: string }) =>
     rpc<TeamSummary>('admin_team_update', { p_id: id, p: patch }),
   resetTeam: (id: string, rejoin: boolean) => rpc('admin_team_reset', { p_id: id, p_rejoin: rejoin }),
   deleteTeam: (id: string, withPlayers: boolean) => rpc('admin_team_delete', { p_id: id, p_with_players: withPlayers }),
@@ -281,7 +330,7 @@ export const adminApi = {
 
   player: (id: string) => rpc<PlayerDetail>('admin_player', { p_id: id }),
   /** New player on `teamId`, or (teamId null) on a new team named `teamName`. */
-  createPlayer: (username: string, displayName: string, key: string, teamId: string | null, teamName?: string, teamIsTest = false) =>
+  createPlayer: (username: string, displayName: string, key: string, teamId: string | null, teamName?: string, teamIsTest = false, teamCampaignId: string | null = null) =>
     rpc<PlayerSummary>('admin_player_create', {
       p_username: username,
       p_display_name: displayName,
@@ -289,6 +338,7 @@ export const adminApi = {
       p_team_id: teamId,
       p_team_name: teamName ?? null,
       p_team_is_test: teamIsTest,
+      p_team_campaign: teamCampaignId,
     }),
   updatePlayer: (id: string, username: string, displayName: string, gmNotes: string) =>
     rpc<PlayerSummary>('admin_player_update', { p_id: id, p_username: username, p_display_name: displayName, p_gm_notes: gmNotes }),
@@ -298,20 +348,41 @@ export const adminApi = {
   deletePlayer: (id: string) => rpc('admin_player_delete', { p_id: id }),
 
   messages: () => rpc<AdminMessage[]>('admin_messages'),
-  /** `playerIds` null = every player on a real (non-playtest) team. */
-  sendMessage: (playerIds: string[] | null, kind: MessageKind, body: string, stageId: string | null) =>
-    rpc<{ count: number }>('admin_message_send', { p_player_ids: playerIds, p_kind: kind, p_body: body, p_stage: stageId }),
+  /** `playerIds` null = every player on a real (non-playtest) team — of one puzzle when `campaignId` is given. */
+  sendMessage: (playerIds: string[] | null, kind: MessageKind, body: string, stageId: string | null, campaignId: string | null = null) =>
+    rpc<{ count: number }>('admin_message_send', { p_player_ids: playerIds, p_kind: kind, p_body: body, p_stage: stageId, p_campaign: campaignId }),
   deleteMessage: (id: string) => rpc('admin_message_delete', { p_id: id }),
 
   saveSettings: (patch: Partial<Settings>) => rpc<Settings>('admin_settings_save', { p: patch }),
   resetAll: () => rpc('admin_reset_all_progress'),
+
+  campaigns: () => rpc<Campaign[]>('admin_campaigns'),
+  /** New puzzle; `copyFrom` copies another puzzle's copy, theme and stages (as drafts). */
+  createCampaign: (name: string, theme: ThemeId, copyFrom: string | null = null) =>
+    rpc<Campaign>('admin_campaign_create', { p_name: name, p_theme: theme, p_copy_from: copyFrom }),
+  saveCampaign: (id: string, patch: Partial<Campaign>) => rpc<Campaign>('admin_campaign_save', { p_id: id, p: patch }),
+  deleteCampaign: (id: string) => rpc<{ ok: boolean; mediaPaths: string[] }>('admin_campaign_delete', { p_id: id }),
+  resetCampaign: (id: string) => rpc('admin_campaign_reset', { p_id: id }),
 };
+
+/* ---------- Helpers for pages that show every puzzle at once ---------- */
+
+/** Live stage count of a puzzle (for "3 of 12 solved"). */
+export const liveTotal = (d: Pick<Dashboard, 'campaigns'>, campaignId: string | undefined) =>
+  d.campaigns.find((c) => c.id === campaignId)?.liveCount ?? 0;
+
+/** Every stage in every puzzle as {id, title}, for "on ‘The safe’" lines. */
+export const allStageTitles = (d: Pick<Dashboard, 'stageTitles'>) =>
+  Object.entries(d.stageTitles ?? {}).map(([id, title]) => ({ id, title }));
+
+/** A puzzle's name for labels ("Mom & Dad"). */
+export const campaignName = (d: Pick<Dashboard, 'campaigns'>, id: string | undefined) => d.campaigns.find((c) => c.id === id)?.name ?? 'Puzzle';
 
 /* ---------- Queries (poll while the tab is visible) ---------- */
 
 export const keys = {
-  dashboard: ['gm', 'dashboard'] as QueryKey,
-  stages: ['gm', 'stages'] as QueryKey,
+  dashboard: (campaignId: string | null) => ['gm', 'dashboard', campaignId] as QueryKey,
+  stages: (campaignId: string | null) => ['gm', 'stages', campaignId] as QueryKey,
   stage: (id: string) => ['gm', 'stage', id] as QueryKey,
   team: (id: string) => ['gm', 'team', id] as QueryKey,
   player: (id: string) => ['gm', 'player', id] as QueryKey,
@@ -323,8 +394,15 @@ function usePoll(ms: number) {
   return visible ? ms : false;
 }
 
-export const useDashboard = () => useQuery({ queryKey: keys.dashboard, queryFn: adminApi.dashboard, refetchInterval: usePoll(5_000) });
-export const useStages = () => useQuery({ queryKey: keys.stages, queryFn: adminApi.stages, refetchInterval: usePoll(10_000) });
+/** The dashboard for the puzzle the control panel is scoped to. */
+export function useDashboard() {
+  const cid = useCampaignId();
+  return useQuery({ queryKey: keys.dashboard(cid), queryFn: () => adminApi.dashboard(cid), refetchInterval: usePoll(5_000) });
+}
+export function useStages() {
+  const cid = useCampaignId();
+  return useQuery({ queryKey: keys.stages(cid), queryFn: () => adminApi.stages(cid), refetchInterval: usePoll(10_000) });
+}
 export const useStage = (id: string) => useQuery({ queryKey: keys.stage(id), queryFn: () => adminApi.stage(id), refetchInterval: usePoll(6_000) });
 export const useTeam = (id: string) => useQuery({ queryKey: keys.team(id), queryFn: () => adminApi.team(id), refetchInterval: usePoll(5_000) });
 export const usePlayer = (id: string) => useQuery({ queryKey: keys.player(id), queryFn: () => adminApi.player(id), refetchInterval: usePoll(5_000) });
@@ -359,6 +437,9 @@ export function describeError(err: unknown): string {
     team_not_empty: 'That team still has players. Move or delete them first.',
     bad_coordinates: 'Latitude must be −90…90 and longitude −180…180.',
     bad_target: 'Pick who that message is for.',
+    campaign_has_teams: 'Teams are still playing this puzzle. Move them to another puzzle (or delete them) first.',
+    last_campaign: 'You need at least one puzzle.',
+    bad_theme: 'That theme isn’t valid.',
   };
   return map[code] ?? (err as Error)?.message ?? 'Unknown error';
 }

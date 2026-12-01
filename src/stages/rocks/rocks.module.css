@@ -1,0 +1,35 @@
+.scene {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: var(--radius-lg);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.rock {
+  cursor: grab;
+}
+.rock:hover polygon {
+  filter: brightness(1.12);
+}
+.picked polygon {
+  stroke: #ffd23f;
+  stroke-width: 4;
+}
+.sparkle {
+  animation: rkSparkle 1.2s ease-in-out infinite;
+}
+@keyframes rkSparkle {
+  50% {
+    opacity: 0;
+  }
+}
+.drive {
+  animation: rkDrive 2.4s ease-in both;
+}
+@keyframes rkDrive {
+  to {
+    transform: translateX(900px);
+  }
+}

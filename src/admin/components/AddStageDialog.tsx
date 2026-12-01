@@ -6,7 +6,8 @@ import { adminApi, describeError } from '../api';
 import { StageIcon } from './bits';
 import s from '../admin.module.css';
 
-export function AddStageDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated: (id: string) => void }) {
+/** `campaignId`: the puzzle the new stage goes into (v3). */
+export function AddStageDialog({ open, onOpenChange, onCreated, campaignId }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated: (id: string) => void; campaignId?: string | null }) {
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -14,7 +15,7 @@ export function AddStageDialog({ open, onOpenChange, onCreated }: { open: boolea
     setBusy(`${mod.type}:${t.id}`);
     try {
       const cfg = t.config();
-      const st = await adminApi.createStage(mod.type, t.title, cfg.public, cfg.secret);
+      const st = await adminApi.createStage(mod.type, t.title, cfg.public, cfg.secret, undefined, campaignId ?? null);
       onOpenChange(false);
       onCreated(st.id);
     } catch (err) {

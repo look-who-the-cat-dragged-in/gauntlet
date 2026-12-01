@@ -28,6 +28,7 @@ language sql stable as $$
                   from jsonb_array_elements(coalesce(s.public_config -> 'questions', '[]'::jsonb)) with ordinality as x(q, o)),
     'passMark', game.quiz_pass_mark(s.public_config),
     'feedback', case when s.public_config ->> 'feedback' = 'questions' then 'questions' else 'score' end,
+    'document', case when jsonb_typeof(s.public_config -> 'document') = 'object' then s.public_config -> 'document' end,
     'best', coalesce((st ->> 'best')::int, 0),
     'tries', coalesce((st ->> 'tries')::int, 0))
   from game.stages s, game.progress_state(p_player, p_stage) st

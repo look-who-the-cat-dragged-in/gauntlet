@@ -49,3 +49,27 @@ begin
 end $$;
 
 alter table game.players alter column team_id set not null;
+
+-- ---------------------------------------------------------------------------
+-- v3 · Puzzles. The game that existed before becomes the first puzzle, with
+-- the copy, finale and play mode it already had. Re-running is a no-op.
+-- ---------------------------------------------------------------------------
+do $$
+declare v_c uuid;
+begin
+  if not exists (select 1 from game.campaigns) then
+    insert into game.campaigns (name, title, tagline, play_mode, show_stage_numbers, show_stage_total, waiting_note,
+                                complete_title, complete_body, complete_image, finale_lat, finale_lng, finale_label,
+                                finale_note, finale_map_link, target_minutes, position)
+    select coalesce(nullif(btrim(title), ''), 'Main puzzle'), title, tagline, play_mode, show_stage_numbers, show_stage_total,
+           waiting_note, complete_title, complete_body, complete_image, finale_lat, finale_lng, finale_label,
+           finale_note, finale_map_link, target_minutes, 0
+    from game.settings where id = 1;
+  end if;
+  select id into v_c from game.campaigns order by position, created_at limit 1;
+  update game.stages set campaign_id = v_c where campaign_id is null;
+  update game.teams set campaign_id = v_c where campaign_id is null;
+end $$;
+
+alter table game.stages alter column campaign_id set not null;
+alter table game.teams alter column campaign_id set not null;

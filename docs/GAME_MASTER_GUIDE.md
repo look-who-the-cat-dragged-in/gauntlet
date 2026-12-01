@@ -2,6 +2,26 @@
 
 Everything here is also under **Guide** in the control panel.
 
+## Puzzles (several at once)
+
+One site can run **several puzzles at the same time** — say one for your brother and his girlfriend, one for Mom & Dad, and one for your sister and your wife — each with its own challenges, look, finish screen and hidden prize.
+
+- **Puzzles → New puzzle.** Name it (only you see the name), pick a **theme**, and optionally start from a **starter set** of challenges or a **copy** of another puzzle (stages come across as drafts; the prize location never does).
+- **Every team plays exactly one puzzle.** Choose it when you make the team; move a team later from its settings (what they did in the old puzzle is kept if you move them back).
+- The **switcher** at the top of the sidebar picks which puzzle the **Stages** page edits. **Overview** and **Teams** show everyone, grouped by puzzle.
+- A stage's **⋯ → Copy to “…”** reuses a challenge in another puzzle.
+- **Settings** is now just the site-wide bits (sign-in screen, default guess limit). Each puzzle's title, theme, finish screen and **finale** are on its own page under **Puzzles**.
+
+### Themes
+
+| Theme | What players see | What you set up |
+| --- | --- | --- |
+| **Classic** | The original board of challenge cards (or one stage at a time in path mode). | Nothing extra. |
+| **Island life** | A little island. Each challenge is a **resident** with a “!” over their head; tap them and they explain what's wrong. Solving it gives them a heart, can **build something** on the island (a lighthouse, a hot tub, a rocket…) and fills the **happiness meter**. Challenges nobody asks for go on the notice board. | Under the puzzle: the island's name, sky and **residents** (build each one from parts — hair, face, outfit, accessories — or give them a **photo face**). On each stage: **who asks**, what they say, what they say afterwards, and what it builds. |
+| **Escape room** | A locked building, one **floor** per section. Each challenge hides inside an **object** in the room (a safe, a painting, the espresso machine…); inspect it, solve it, and once the room is clear the door opens to the next floor. Later floors stay secret until they're reached. | Under the puzzle: the building and its **floors** (name, room style, arrival line). On each stage: the **object**, its name, what's written on it, and where it stands (click in the room). **Checkpoints** on the Stages page start each new floor. |
+
+Island and escape puzzles are always played as a board, so teammates can split up.
+
 ## Teams
 
 Every player belongs to a **team**, and **progress belongs to the team**. Whoever solves a challenge solves it for everyone on the team; the board shows who did it. A team of one plays solo.
@@ -97,7 +117,7 @@ Each fires once per person or once per team. Extra tokens: `{who}` (who set it o
 
 ## The finale
 
-**Settings → The finale**: click the spot on the satellite map, or paste coordinates (Google Maps: right-click → click the numbers). Add a heading and a note (tokens work), and choose whether to show an *Open in Google Maps* button.
+**Puzzles → (the puzzle) → The finale** — every puzzle has its own: click the spot on the satellite map, or paste coordinates (Google Maps: right-click → click the numbers). Add a heading and a note (tokens work), and choose whether to show an *Open in Google Maps* button.
 
 The coordinates are never sent to a browser until that team has solved everything. The finish screen shows them in decimal and in degrees/minutes/seconds, with a copy button, and who solved what.
 
@@ -155,12 +175,55 @@ A plain page: text (with **bold**, *italic*, links and lists), optional photos, 
 ### Interlude
 A message page between puzzles: progress updates, taunts, breathers. Supports tokens: `{player}` `{teammate}` `{team}` `{solved}` `{total}` `{remaining}` `{percent}` `{number}`. Solved by pressing the button.
 
+### Put them in order
+Shuffled cards (posters, photos, anything) to put back in the right order — e.g. films **by the date you watched them**, with a link to your Letterboxd diary. On a phone they tap two cards to swap them (or use the arrows). The right order never leaves the server; after each try they learn how many are in place (or which, or just right/wrong).
+
+### Match-up
+Pair each card on the left with one on the right: **Matchmaker** (“Valentine’s Day is coming and everyone’s single”), **Santa’s mix-up** (whose present is whose), quotes to people… Cards can have photos or an island resident's look. They learn how many pairs are right (or which).
+
+### Connections
+Sixteen words, four secret groups of four, colour-coded by difficulty. “One away…” when three of four share a group; run out of mistakes and the board resets.
+
+### Mini crossword
+Type answers straight into a grid in the editor; numbers appear by themselves, and you write the clues. The team's letters save as they type. *Check* tells them how many squares (or which) are wrong.
+
+### Over / under
+A streak game: “Fig bars — over or under 12.5 ingredients?” (or head-to-head: which has more?). Ten in a row to win; a miss resets the streak. Ships with **36 everyday foods** and their ingredient counts. Rule: each ingredient on the label counts once; anything in brackets belongs to the ingredient before it. Every item has its own **margin** so a slightly different box in your pantry can never flip an answer. ✓ items were matched against a published label while building; the rest come from the usual label — glance at the box if you want to be sure. Paste your own list (“Name, number”) for any other subject.
+
+### Decisions
+You're the boss: people bring problems one at a time, each choice moves a few meters (morale, budget…). Survive the run with the goal meter high enough. The starter deck is office life — rewrite it with Dad's stories. Effects stay hidden until a choice is made.
+
+### Find it
+Upload photos with something (or someone — say, Tung Tung Tung Sahur) hidden in them and **paint over** where it is; zoom in to paint something tiny. Players pinch to zoom and tap when they spot it. Taps within one cell count.
+
+### The lineup
+A row of fidgeting people; one keeps **scratching**. Find them — each round is subtler, and a wrong guess resets the streak. In an island puzzle, use the residents as suspects.
+
+### Seat finder
+A packed train / restaurant / park where people keep standing up and someone immediately sits back down. Tap seats the instant they're free to save them for the whole party, before time runs out; levels get busier. Each level can hide **odd spots** — not seats, but… you *could* sit there (a slab by the trees, the step by the door). Every claimed seat is re-checked on the server against the same timetable.
+
+### Catch
+Glowing specks blink in and out; tap them before they vanish. Optional decoys cost a point. Ships as “collect the astrophage”; rename it to anything.
+
+### Espresso
+Dial in a shot: fill the beans and the water (again and again), set the grind and dose, tamp (hold), lock in, pull. Each team's machine has a hidden sweet-spot grind; the pressure gauge and the taste (sour = too coarse, bitter = too fine) give it away. You can see each team's sweet spot on the stage's live panel.
+
+### Unload the truck
+A pickup bed heaped with uniquely shaped rocks. Drag every one onto the ground (or tap a rock, then the ground), then send the truck back. Teammates' rocks add up. Look out for Dwayne.
+
+### Trivia quiz · reading material
+Any quiz can now carry a **PDF** (e.g. the rulebook for a certain woodland board game) for players to open from the stage — the **Read the rulebook** template is set up for exactly that.
+
 ## Settings
 
-- Title, tagline and a note under the sign-in form.
-- **How it's played:** board or path, target time, and the note on the waiting screen.
-- **The finale:** the prize location, heading, note and map link.
-- The finish screen's headline, message (tokens work) and an optional image.
-- Show stage numbers, and whether to show the total.
+Site-wide:
+- Title, tagline and a note under the sign-in form (everyone sees this before signing in).
 - Default guesses per minute for answer-style stages.
-- **Reset everyone's progress** (asks you to type RESET).
+- **Reset everyone's progress**, in every puzzle (asks you to type RESET).
+
+Per puzzle (**Puzzles → the puzzle**):
+- Name (yours), title and tagline (theirs), **theme** and its setup (residents / floors).
+- **How it's played:** board or path (classic only), target time, the waiting-screen note, stage numbers and totals.
+- The finish screen's headline, message (tokens work) and an optional image.
+- **The finale:** the prize location, heading, note and map link.
+- **Reset this puzzle's teams**, or **delete** the puzzle once no team plays it.

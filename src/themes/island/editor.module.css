@@ -1,0 +1,64 @@
+.residents {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.resident {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.residentRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+}
+.expand {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  color: var(--text-3);
+  padding: 0;
+}
+.expand svg:first-child {
+  width: 16px;
+}
+.residentBody {
+  padding: 4px 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+.idNote {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.placeRow {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.placeRow > :last-child {
+  flex: 1;
+}
+.placeAvatar {
+  width: 80px;
+  display: grid;
+  place-items: center;
+  font-size: 34px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(180deg, #9ad7ff44, #69c25a33);
+  padding: 4px;
+}
+.buildPreview {
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius);
+  background: #69c25a22;
+}

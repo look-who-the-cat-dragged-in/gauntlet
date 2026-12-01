@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, Hourglass } from 'lucide-react';
+import { BookOpen, CircleCheck, CircleX, ExternalLink, Hourglass } from 'lucide-react';
 import { useState } from 'react';
 import { mediaUrl } from '../../lib/backend';
 import { Button, Input } from '../../ui';
@@ -46,6 +46,18 @@ export default function QuizPlayer({ view, act, complete }: PlayerStageProps<Qui
 
   return (
     <div className={s.root}>
+      {view.document?.path && (
+        <details className={s.doc}>
+          <summary>
+            <BookOpen /> <b>{view.document.name || 'The document'}</b>
+            <a href={mediaUrl(view.document.path)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
+              Open <ExternalLink size={13} />
+            </a>
+          </summary>
+          {/* Phones show the PDF best in their own viewer (“Open”); this embed is for big screens. */}
+          <iframe src={`${mediaUrl(view.document.path)}#view=FitH`} title={view.document.name || 'Document'} />
+        </details>
+      )}
       {result && (
         <div className={[s.banner, result.solved ? s.pass : s.fail].filter(Boolean).join(' ')} role="status">
           {result.solved ? <CircleCheck /> : <CircleX />}

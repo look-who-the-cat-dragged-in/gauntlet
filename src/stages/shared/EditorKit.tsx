@@ -261,3 +261,50 @@ export function Stat({ label, value, sub }: { label: ReactNode; value: ReactNode
 }
 
 export const editorStyles = s;
+
+/* ---------- Documents (PDFs) ---------- */
+
+export interface DocumentRef {
+  path: string;
+  name: string;
+}
+
+/** Upload one PDF (a rulebook, a menu, a manual…). Stored like photos: random name, public by URL. */
+export function DocumentField({ value, onChange, label = 'Document (PDF)', hint }: { value: DocumentRef | null | undefined; onChange: (v: DocumentRef | null) => void; label?: string; hint?: string }) {
+  const toast = useToast();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const upload = async (file: File) => {
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) return toast({ title: 'That isn’t a PDF', tone: 'error' });
+    if (file.size > 50 * 1024 * 1024) return toast({ title: 'That PDF is over 50 MB', tone: 'error' });
+    setBusy(true);
+    try {
+      const path = await backend().media.upload(file, 'pdf');
+      onChange({ path, name: file.name });
+    } catch (err) {
+      toast({ title: 'Couldn’t upload the PDF', body: (err as Error).message, tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Field label={label} hint={hint ?? 'Players can open it from the stage. Max 50 MB.'}>
+      {value?.path ? (
+        <div className={s.docRow}>
+          <a href={mediaUrl(value.path)} target="_blank" rel="noreferrer">
+            📄 {value.name || 'document.pdf'}
+          </a>
+          <IconButton size="sm" label="Remove document" variant="dangerGhost" icon={<Trash2 />} onClick={() => onChange(null)} />
+        </div>
+      ) : (
+        <div className={s.drop} role="button" tabIndex={0} onClick={() => input.current?.click()} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && input.current?.click()}>
+          {busy ? <Spinner /> : <ImagePlus />}
+          <div>
+            <strong>Add a PDF</strong> — click to choose
+          </div>
+          <input ref={input} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => (e.target.files?.[0] && void upload(e.target.files[0]), (e.target.value = ''))} />
+        </div>
+      )}
+    </Field>
+  );
+}

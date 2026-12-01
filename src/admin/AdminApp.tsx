@@ -8,11 +8,14 @@ import { SetupRequired } from '../player/Screens';
 import { Button, CenteredSpinner, EmptyState } from '../ui';
 import { adminApi, describeError } from './api';
 import { AdminSignIn } from './AdminSignIn';
+import { CampaignProvider } from './campaign';
 import { Layout } from './Layout';
 import { Guide } from './pages/Guide';
 import { Messages } from './pages/Messages';
 import { Overview } from './pages/Overview';
 import { PlayerDetailPage } from './pages/PlayerDetail';
+import { PuzzleSettingsPage } from './pages/Puzzle';
+import { Puzzles } from './pages/Puzzles';
 import { Players } from './pages/Players';
 import { SettingsPage } from './pages/Settings';
 import { StageEditor } from './pages/StageEditor';
@@ -71,9 +74,12 @@ function Gate({ theme, setTheme }: { theme: ReturnType<typeof useAdminTheme>[0];
     );
 
   return (
+    <CampaignProvider>
     <Layout email={session.email} theme={theme} setTheme={setTheme}>
       <Routes>
         <Route index element={<Overview />} />
+        <Route path="puzzles" element={<Puzzles />} />
+        <Route path="puzzles/:id" element={<PuzzleSettingsPage />} />
         <Route path="stages" element={<Stages />} />
         <Route path="stages/:id" element={<StageEditor />} />
         <Route path="teams" element={<Teams />} />
@@ -86,5 +92,6 @@ function Gate({ theme, setTheme }: { theme: ReturnType<typeof useAdminTheme>[0];
         <Route path="*" element={<Overview />} />
       </Routes>
     </Layout>
+    </CampaignProvider>
   );
 }

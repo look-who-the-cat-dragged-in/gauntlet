@@ -92,16 +92,22 @@ language sql stable as $$
   from game.teams t where t.id = p_team
 $$;
 
-create or replace function game.game_json() returns jsonb
+-- The puzzle a team is playing, as its players see it. Theme and theme_config
+-- drive the look (island, escape room…); nothing in here is ever an answer.
+drop function if exists game.game_json();
+create or replace function game.game_json(p_campaign uuid) returns jsonb
 language sql stable as $$
   select jsonb_build_object(
-    'title', s.title,
-    'tagline', s.tagline,
-    'playMode', s.play_mode,
-    'waitingNote', s.waiting_note,
-    'showStageNumbers', s.show_stage_numbers,
-    'showStageTotal', s.show_stage_total)
-  from game.settings s where s.id = 1
+    'campaignId', c.id,
+    'title', c.title,
+    'tagline', c.tagline,
+    'theme', c.theme,
+    'themeConfig', c.theme_config,
+    'playMode', c.play_mode,
+    'waitingNote', c.waiting_note,
+    'showStageNumbers', c.show_stage_numbers,
+    'showStageTotal', c.show_stage_total)
+  from game.campaigns c where c.id = p_campaign
 $$;
 
 create or replace function game.player_messages(p_player uuid) returns jsonb

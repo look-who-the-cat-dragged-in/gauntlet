@@ -1,5 +1,5 @@
 -- ###########################################################################
---  The Gauntlet · database setup  (build 11d0d709c6b9)
+--  The Gauntlet · database setup  (build 814ea1c6f762)
 --
 --  Paste this entire file into Supabase → SQL Editor → New query → Run.
 --  It is safe to run again after every update: it only creates or replaces
@@ -274,6 +274,79 @@ create or replace trigger stages_bump_revision
   after insert or update or delete on game.stages
   for each statement execute function game.tg_bump_revision();
 
+-- ---------------------------------------------------------------------------
+-- v3 · Puzzles (campaigns)
+-- One database can now run several independent puzzles at once — say, one for
+-- the siblings, one for the parents and one for the in-laws — each with its
+-- own stages, its own theme, its own finish screen and its own hidden prize.
+-- Every team plays exactly one puzzle; every stage belongs to exactly one.
+-- Older databases are upgraded by 05_migrate.sql: everything that existed
+-- becomes the first puzzle, so nothing changes for teams already playing.
+--
+-- theme         'classic' · the original board / path
+--               'island'  · a little island of residents who each need help
+--               'escape'  · an escape-room building, one floor per section
+-- theme_config  presentation only (island name, residents, floor names…).
+--               Sent to players, so never put an answer in it.
+-- ---------------------------------------------------------------------------
+create table if not exists game.campaigns (
+  id                 uuid primary key default gen_random_uuid(),
+  name               text not null default 'Puzzle',
+  title              text not null default 'The Gauntlet',
+  tagline            text not null default '',
+  theme              text not null default 'classic' check (theme ~ '^[a-z][a-z0-9_]{1,30}$'),
+  theme_config       jsonb not null default '{}'::jsonb,
+  play_mode          text not null default 'board' check (play_mode in ('board', 'path')),
+  show_stage_numbers boolean not null default true,
+  show_stage_total   boolean not null default false,
+  waiting_note       text not null default '',
+  complete_title     text not null default 'You made it.',
+  complete_body      text not null default 'Every stage, solved. Well played, {player}.',
+  complete_image     text,
+  finale_lat         double precision,
+  finale_lng         double precision,
+  finale_label       text not null default '',
+  finale_note        text not null default '',
+  finale_map_link    boolean not null default true,
+  target_minutes     int not null default 150,
+  position           int not null default 0,
+  gm_notes           text not null default '',
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now()
+);
+
+alter table game.stages add column if not exists campaign_id uuid references game.campaigns (id) on delete cascade;
+alter table game.teams  add column if not exists campaign_id uuid references game.campaigns (id) on delete restrict;
+-- placement   where the stage lives inside its puzzle's theme: which island
+--             resident asks for it, or which object on which escape-room
+--             floor hides it. Presentation only — sent to players.
+alter table game.stages add column if not exists placement jsonb not null default '{}'::jsonb;
+create index if not exists stages_campaign_order_idx on game.stages (campaign_id, position, created_at);
+create index if not exists teams_campaign_idx on game.teams (campaign_id);
+
+alter table game.campaigns enable row level security;
+
+-- Safety net: anything inserted without a puzzle lands in the first one, so
+-- older code paths (and older tests) keep working unchanged.
+create or replace function game.tg_default_campaign() returns trigger
+language plpgsql as $$
+begin
+  if new.campaign_id is null then
+    select id into new.campaign_id from game.campaigns order by position, created_at limit 1;
+  end if;
+  return new;
+end $$;
+
+create or replace trigger stages_default_campaign
+  before insert on game.stages for each row execute function game.tg_default_campaign();
+create or replace trigger teams_default_campaign
+  before insert on game.teams for each row execute function game.tg_default_campaign();
+
+-- Changing a puzzle's copy or theme is something players can see.
+create or replace trigger campaigns_bump_revision
+  after insert or update or delete on game.campaigns
+  for each statement execute function game.tg_bump_revision();
+
 -- ===========================================================================
 -- db/core/05_migrate.sql
 -- ===========================================================================
@@ -329,6 +402,30 @@ begin
 end $$;
 
 alter table game.players alter column team_id set not null;
+
+-- ---------------------------------------------------------------------------
+-- v3 · Puzzles. The game that existed before becomes the first puzzle, with
+-- the copy, finale and play mode it already had. Re-running is a no-op.
+-- ---------------------------------------------------------------------------
+do $$
+declare v_c uuid;
+begin
+  if not exists (select 1 from game.campaigns) then
+    insert into game.campaigns (name, title, tagline, play_mode, show_stage_numbers, show_stage_total, waiting_note,
+                                complete_title, complete_body, complete_image, finale_lat, finale_lng, finale_label,
+                                finale_note, finale_map_link, target_minutes, position)
+    select coalesce(nullif(btrim(title), ''), 'Main puzzle'), title, tagline, play_mode, show_stage_numbers, show_stage_total,
+           waiting_note, complete_title, complete_body, complete_image, finale_lat, finale_lng, finale_label,
+           finale_note, finale_map_link, target_minutes, 0
+    from game.settings where id = 1;
+  end if;
+  select id into v_c from game.campaigns order by position, created_at limit 1;
+  update game.stages set campaign_id = v_c where campaign_id is null;
+  update game.teams set campaign_id = v_c where campaign_id is null;
+end $$;
+
+alter table game.stages alter column campaign_id set not null;
+alter table game.teams alter column campaign_id set not null;
 
 -- ===========================================================================
 -- db/core/10_helpers.sql
@@ -511,6 +608,31 @@ language sql stable as $$
   select team_id from game.players where id = p_player
 $$;
 
+-- Puzzles (campaigns) --------------------------------------------------------
+-- Every team plays one puzzle and every stage belongs to one. These helpers
+-- answer "which puzzle?" from whatever id is at hand.
+
+-- The first puzzle: where anything created without a puzzle goes.
+create or replace function game.default_campaign() returns uuid
+language sql stable as $$
+  select id from game.campaigns order by position, created_at limit 1
+$$;
+
+create or replace function game.campaign_of_team(p_team uuid) returns uuid
+language sql stable as $$
+  select campaign_id from game.teams where id = p_team
+$$;
+
+create or replace function game.campaign_of_player(p_player uuid) returns uuid
+language sql stable as $$
+  select t.campaign_id from game.players p join game.teams t on t.id = p.team_id where p.id = p_player
+$$;
+
+create or replace function game.campaign_of_stage(p_stage uuid) returns uuid
+language sql stable as $$
+  select campaign_id from game.stages where id = p_stage
+$$;
+
 create or replace function game.touch_team(p_team uuid) returns void
 language sql as $$
   update game.teams set revision = revision + 1 where id = p_team;
@@ -603,33 +725,37 @@ $$;
 
 -- Stage ordering & availability ------------------------------------------------
 
--- 1-based position among *live* stages (null for drafts).
+-- 1-based position among the *live* stages of the same puzzle (null for drafts).
 create or replace function game.stage_number(p_stage uuid) returns int
 language sql stable as $$
   select case when t.enabled then (
     select count(*)::int from game.stages s
-    where s.enabled and (s.position, s.created_at) <= (t.position, t.created_at)
+    where s.enabled and s.campaign_id = t.campaign_id
+      and (s.position, s.created_at) <= (t.position, t.created_at)
   ) end
   from game.stages t where t.id = p_stage
 $$;
 
-create or replace function game.live_stage_count() returns int
+-- v3: counts are per puzzle. The old zero-argument version is retired.
+drop function if exists game.live_stage_count();
+create or replace function game.live_stage_count(p_campaign uuid) returns int
 language sql stable as $$
-  select count(*)::int from game.stages where enabled
+  select count(*)::int from game.stages where enabled and campaign_id = p_campaign
 $$;
 
 -- Every live stage with its order and section ("phase").
 --   path mode  · each stage is its own section, so they come one at a time
 --   board mode · a section runs from one checkpoint to the next
-create or replace function game.stage_plan() returns table (stage_id uuid, ord int, phase int)
+drop function if exists game.stage_plan();
+create or replace function game.stage_plan(p_campaign uuid) returns table (stage_id uuid, ord int, phase int)
 language sql stable as $$
   with live as (
     select s.id, s.checkpoint,
            row_number() over (order by s.position, s.created_at)::int as ord
-    from game.stages s where s.enabled
+    from game.stages s where s.enabled and s.campaign_id = p_campaign
   )
   select l.id, l.ord,
-         case when (select play_mode from game.settings where id = 1) = 'path' then l.ord
+         case when (select play_mode from game.campaigns where id = p_campaign) = 'path' then l.ord
               else (sum(case when l.checkpoint then 1 else 0 end) over (order by l.ord))::int end
   from live l
 $$;
@@ -647,12 +773,13 @@ $$;
 create or replace function game.team_available_ids(p_team uuid) returns uuid[]
 language plpgsql stable as $$
 declare
-  v_preview boolean;
-  v_forced  uuid;
-  v_phase   int;
-  v_ids     uuid[];
+  v_preview  boolean;
+  v_campaign uuid;
+  v_forced   uuid;
+  v_phase    int;
+  v_ids      uuid[];
 begin
-  select is_preview into v_preview from game.teams where id = p_team;
+  select is_preview, campaign_id into v_preview, v_campaign from game.teams where id = p_team;
   if v_preview is null then return '{}'; end if;
 
   if v_preview then
@@ -667,13 +794,13 @@ begin
   if not game.team_gate_open(p_team) then return '{}'; end if;
 
   select min(sp.phase) into v_phase
-  from game.stage_plan() sp
+  from game.stage_plan(v_campaign) sp
   where not exists (select 1 from game.team_progress g
                     where g.team_id = p_team and g.stage_id = sp.stage_id and g.solved_at is not null);
   if v_phase is null then return '{}'; end if;
 
   select coalesce(array_agg(sp.stage_id order by sp.ord), '{}') into v_ids
-  from game.stage_plan() sp
+  from game.stage_plan(v_campaign) sp
   where sp.phase = v_phase
     and not exists (select 1 from game.team_progress g
                     where g.team_id = p_team and g.stage_id = sp.stage_id and g.solved_at is not null);
@@ -682,7 +809,7 @@ end $$;
 
 create or replace function game.team_current_phase(p_team uuid) returns int
 language sql stable as $$
-  select min(sp.phase) from game.stage_plan() sp
+  select min(sp.phase) from game.stage_plan(game.campaign_of_team(p_team)) sp
   where not exists (select 1 from game.team_progress g
                     where g.team_id = p_team and g.stage_id = sp.stage_id and g.solved_at is not null)
 $$;
@@ -691,6 +818,7 @@ create or replace function game.team_solved_count(p_team uuid) returns int
 language sql stable as $$
   select count(*)::int from game.team_progress g join game.stages s on s.id = g.stage_id
   where g.team_id = p_team and g.solved_at is not null and s.enabled
+    and s.campaign_id = (select campaign_id from game.teams where id = p_team)
 $$;
 
 -- Kept for callers that think in "the current stage": the first available one.
@@ -719,7 +847,7 @@ begin
   if position('{' in v_text) = 0 then return v_text; end if;
   select p.display_name, t.name into v_name, v_team
   from game.players p left join game.teams t on t.id = p.team_id where p.id = p_player;
-  v_total  := game.live_stage_count();
+  v_total  := game.live_stage_count(game.campaign_of_player(p_player));
   v_solved := game.solved_live_count(p_player);
   v_text := replace(v_text, '{player}', coalesce(v_name, ''));
   v_text := replace(v_text, '{teammate}', coalesce(nullif(game.teammate_names(p_player), ''), 'your teammate'));
@@ -1012,16 +1140,22 @@ language sql stable as $$
   from game.teams t where t.id = p_team
 $$;
 
-create or replace function game.game_json() returns jsonb
+-- The puzzle a team is playing, as its players see it. Theme and theme_config
+-- drive the look (island, escape room…); nothing in here is ever an answer.
+drop function if exists game.game_json();
+create or replace function game.game_json(p_campaign uuid) returns jsonb
 language sql stable as $$
   select jsonb_build_object(
-    'title', s.title,
-    'tagline', s.tagline,
-    'playMode', s.play_mode,
-    'waitingNote', s.waiting_note,
-    'showStageNumbers', s.show_stage_numbers,
-    'showStageTotal', s.show_stage_total)
-  from game.settings s where s.id = 1
+    'campaignId', c.id,
+    'title', c.title,
+    'tagline', c.tagline,
+    'theme', c.theme,
+    'themeConfig', c.theme_config,
+    'playMode', c.play_mode,
+    'waitingNote', c.waiting_note,
+    'showStageNumbers', c.show_stage_numbers,
+    'showStageTotal', c.show_stage_total)
+  from game.campaigns c where c.id = p_campaign
 $$;
 
 create or replace function game.player_messages(p_player uuid) returns jsonb
@@ -1168,9 +1302,9 @@ create or replace function game.team_board(p_team uuid, p_me uuid) returns jsonb
 language sql stable as $$
   with cur as (select game.team_current_phase(p_team) as phase),
   rows as (
-    select s.id, s.type, s.title, pl.ord, pl.phase,
+    select s.id, s.type, s.title, s.placement, pl.ord, pl.phase,
            g.solved_at, g.solved_by, g.solved_by_player, g.first_opened_at
-    from game.stage_plan() pl
+    from game.stage_plan(game.campaign_of_team(p_team)) pl
     join game.stages s on s.id = pl.stage_id
     left join game.team_progress g on g.team_id = p_team and g.stage_id = s.id
     cross join cur
@@ -1187,11 +1321,14 @@ language sql stable as $$
   select jsonb_build_object(
     'phase', (select phase from cur),
     'solved', (select count(*) from rows where solved_at is not null),
-    'total', case when st.show_stage_total then game.live_stage_count() end,
+    -- The island's happiness meter needs the total, so that theme always gets it.
+    'total', case when st.show_stage_total or st.theme = 'island' then game.live_stage_count(st.id) end,
     'items', coalesce((
       select jsonb_agg(jsonb_build_object(
                'id', r.id, 'type', r.type, 'title', r.title,
                'number', case when st.show_stage_numbers then r.ord end,
+               'phase', r.phase,
+               'placement', coalesce(r.placement, '{}'::jsonb),
                'solved', r.solved_at is not null,
                'solvedAt', r.solved_at,
                'solvedBy', case when r.solved_by = 'gm' then 'gm' else game.player_name(r.solved_by_player) end,
@@ -1200,7 +1337,7 @@ language sql stable as $$
                'here', coalesce(v.who, '[]'::jsonb))
              order by r.ord)
       from rows r left join viewers v on v.stage_id = r.id), '[]'::jsonb))
-  from game.settings st where st.id = 1
+  from game.campaigns st where st.id = game.campaign_of_team(p_team)
 $$;
 
 -- The fields every player_state response carries.
@@ -1210,7 +1347,7 @@ language sql stable as $$
     'status', p_status,
     'player', game.player_json(p),
     'team', game.team_json(p.team_id, p.id),
-    'game', game.game_json(),
+    'game', game.game_json((select campaign_id from game.teams where id = p.team_id)),
     'messages', case when p.is_preview then '[]'::jsonb else game.player_messages(p.id) end,
     'stamp', game.player_stamp(p.id))
   from game.players p where p.id = p_player
@@ -1234,7 +1371,7 @@ as $$
 declare
   v_player   game.players;
   v_team     game.teams;
-  v_settings game.settings;
+  v_settings game.campaigns;   -- the team's puzzle (v3: was the global settings row)
   v_avail    uuid[];
   v_open     uuid;
   v_stage    game.stages;
@@ -1245,7 +1382,7 @@ declare
 begin
   v_player := game.session_player(p_token);
   select * into v_team from game.teams where id = v_player.team_id;
-  select * into v_settings from game.settings where id = 1;
+  select * into v_settings from game.campaigns where id = v_team.campaign_id;
 
   -- The gate: nothing opens until every member has signed in at least once.
   if not game.team_gate_open(v_team.id) then
@@ -1271,7 +1408,7 @@ begin
       return game.player_envelope(v_player.id, 'preview_done') || jsonb_build_object(
         'stage', (select jsonb_build_object('id', s.id, 'title', s.title) from game.stages s where s.id = v_player.forced_stage_id));
     end if;
-    if game.live_stage_count() = 0 then
+    if game.live_stage_count(v_team.campaign_id) = 0 then
       return game.player_envelope(v_player.id, 'empty');
     end if;
 
@@ -1342,7 +1479,8 @@ begin
       'type', v_stage.type,
       'title', v_stage.title,
       'number', case when v_settings.show_stage_numbers then game.stage_number(v_stage.id) end,
-      'total', case when v_settings.show_stage_total then game.live_stage_count() end,
+      'total', case when v_settings.show_stage_total then game.live_stage_count(v_team.campaign_id) end,
+      'placement', coalesce(v_stage.placement, '{}'::jsonb),
       'isDraft', not v_stage.enabled,
       'startedAt', v_tp.first_opened_at,
       'view', game.dispatch_view(v_stage, v_player.id),
@@ -1559,25 +1697,47 @@ end $$;
 
 -- JSON shapes ----------------------------------------------------------------
 
+-- Site-wide settings: the sign-in screen and defaults shared by every puzzle.
+-- (v3: the finish screen, finale, play mode and budget moved to each puzzle.)
 create or replace function game.settings_json() returns jsonb
 language sql stable as $$
   select jsonb_build_object(
     'title', title, 'tagline', tagline, 'signinNote', signin_note,
-    'completeTitle', complete_title, 'completeBody', complete_body, 'completeImage', complete_image,
-    'showStageNumbers', show_stage_numbers, 'showStageTotal', show_stage_total,
     'defaultAttemptsPerMinute', default_attempts_per_minute,
-    'playMode', play_mode,
-    'finaleLat', finale_lat, 'finaleLng', finale_lng, 'finaleLabel', finale_label,
-    'finaleNote', finale_note, 'finaleMapLink', finale_map_link,
-    'waitingNote', waiting_note, 'targetMinutes', target_minutes,
     'revision', revision, 'updatedAt', updated_at)
   from game.settings where id = 1
+$$;
+
+-- One puzzle, with a few counts for the puzzle list.
+create or replace function game.campaign_json(c game.campaigns) returns jsonb
+language sql stable as $$
+  select jsonb_build_object(
+    'id', c.id, 'name', c.name, 'title', c.title, 'tagline', c.tagline,
+    'theme', c.theme, 'themeConfig', c.theme_config,
+    'playMode', c.play_mode, 'showStageNumbers', c.show_stage_numbers, 'showStageTotal', c.show_stage_total,
+    'waitingNote', c.waiting_note,
+    'completeTitle', c.complete_title, 'completeBody', c.complete_body, 'completeImage', c.complete_image,
+    'finaleLat', c.finale_lat, 'finaleLng', c.finale_lng, 'finaleLabel', c.finale_label,
+    'finaleNote', c.finale_note, 'finaleMapLink', c.finale_map_link,
+    'targetMinutes', c.target_minutes, 'position', c.position, 'gmNotes', c.gm_notes,
+    'stageCount', (select count(*) from game.stages s where s.campaign_id = c.id),
+    'liveCount', game.live_stage_count(c.id),
+    'teamCount', (select count(*) from game.teams t where t.campaign_id = c.id and not t.is_preview),
+    'createdAt', c.created_at, 'updatedAt', c.updated_at)
+$$;
+
+-- The puzzle a control-panel call is about: the one asked for if it exists,
+-- otherwise the first one (older panels and tests never pass one).
+create or replace function game.pick_campaign(p_campaign uuid) returns uuid
+language sql stable as $$
+  select coalesce((select id from game.campaigns where id = p_campaign), game.default_campaign())
 $$;
 
 create or replace function game.stage_json(s game.stages, p_full boolean default false) returns jsonb
 language sql stable as $$
   select jsonb_build_object(
     'id', s.id, 'type', s.type, 'title', s.title, 'position', s.position, 'enabled', s.enabled,
+    'campaignId', s.campaign_id, 'placement', s.placement,
     'number', game.stage_number(s.id),
     'checkpoint', s.checkpoint, 'estMinutes', s.est_minutes,
     'publicConfig', s.public_config,
@@ -1608,7 +1768,7 @@ $$;
 create or replace function game.admin_team_json(t game.teams) returns jsonb
 language sql stable as $$
   select jsonb_build_object(
-    'id', t.id, 'name', t.name, 'isTest', t.is_test, 'requireAll', t.require_all,
+    'id', t.id, 'name', t.name, 'isTest', t.is_test, 'requireAll', t.require_all, 'campaignId', t.campaign_id,
     'createdAt', t.created_at, 'unlockedAt', t.unlocked_at, 'completedAt', t.completed_at,
     'gmNotes', t.gm_notes,
     'gateOpen', game.team_gate_open(t.id),
@@ -1643,20 +1803,32 @@ $$;
 
 -- Overview -------------------------------------------------------------------
 
-create or replace function public.admin_dashboard() returns jsonb
+-- v3: scoped to one puzzle (p_campaign; null = the first). Stages are that
+-- puzzle's; teams, players and events cover every puzzle (each team carries
+-- its campaignId) so the overview can watch everyone at once.
+drop function if exists public.admin_dashboard();
+create or replace function public.admin_dashboard(p_campaign uuid default null) returns jsonb
 language plpgsql stable security definer
 set search_path = pg_catalog, game, extensions, pg_temp
 as $$
+declare v_c uuid;
 begin
   perform game.require_admin();
+  v_c := game.pick_campaign(p_campaign);
   return jsonb_build_object(
     'serverTime', now(),
     'settings', game.settings_json(),
+    'campaign', (select game.campaign_json(c) from game.campaigns c where c.id = v_c),
+    'campaigns', (select coalesce(jsonb_agg(game.campaign_json(c) order by c.position, c.created_at), '[]'::jsonb)
+                  from game.campaigns c),
     'stages', (select coalesce(jsonb_agg(jsonb_build_object(
                   'id', s.id, 'type', s.type, 'title', s.title, 'enabled', s.enabled,
-                  'position', s.position, 'number', game.stage_number(s.id),
+                  'position', s.position, 'number', game.stage_number(s.id), 'campaignId', s.campaign_id,
+                  'placement', s.placement,
                   'checkpoint', s.checkpoint, 'estMinutes', s.est_minutes) order by s.position, s.created_at), '[]'::jsonb)
-               from game.stages s),
+               from game.stages s where s.campaign_id = v_c),
+    -- Every stage title in every puzzle, so activity feeds can name them.
+    'stageTitles', (select coalesce(jsonb_object_agg(s.id, s.title), '{}'::jsonb) from game.stages s),
     'teams', (select coalesce(jsonb_agg(game.admin_team_json(t) order by t.is_test, t.created_at), '[]'::jsonb)
               from game.teams t where not t.is_preview),
     'players', (select coalesce(jsonb_agg(game.admin_player_json(p) order by p.created_at), '[]'::jsonb)
@@ -1669,12 +1841,15 @@ end $$;
 
 -- Stages -----------------------------------------------------------------------
 
-create or replace function public.admin_stages() returns jsonb
+drop function if exists public.admin_stages();
+create or replace function public.admin_stages(p_campaign uuid default null) returns jsonb
 language plpgsql stable security definer
 set search_path = pg_catalog, game, extensions, pg_temp
 as $$
+declare v_c uuid;
 begin
   perform game.require_admin();
+  v_c := game.pick_campaign(p_campaign);
   return (
     select coalesce(jsonb_agg(game.stage_json(s) || jsonb_build_object(
       'viewers', (select coalesce(jsonb_agg(distinct x.player_id), '[]'::jsonb)
@@ -1694,7 +1869,7 @@ begin
                   from game.team_progress g join game.teams t on t.id = g.team_id
                   where g.stage_id = s.id and g.solved_at is not null and g.solved_by = 'player' and not t.is_preview))
       order by s.position, s.created_at), '[]'::jsonb)
-    from game.stages s);
+    from game.stages s where s.campaign_id = v_c);
 end $$;
 
 create or replace function public.admin_stage(p_id uuid) returns jsonb
@@ -1723,43 +1898,51 @@ begin
         order by t.is_test, t.created_at), '[]'::jsonb)
       from game.teams t
       left join game.team_progress g on g.team_id = t.id and g.stage_id = s.id
-      where not t.is_preview),
+      where not t.is_preview and t.campaign_id = s.campaign_id),
     'scripted', (select coalesce(jsonb_agg(game.scripted_json(m) order by m.position, m.created_at), '[]'::jsonb)
                  from game.scripted_messages m where m.stage_id = s.id),
     'attemptLog', (
       select coalesce(jsonb_agg(game.event_json(e) order by e.id desc), '[]'::jsonb)
       from (select ev.* from game.events ev join game.teams t on t.id = ev.team_id and not t.is_preview
             where ev.stage_id = s.id
-              and ev.kind in ('attempt', 'solved', 'runner_run', 'runner_rejected', 'gm_solved', 'stage_opened',
+              and (ev.kind in ('attempt', 'solved', 'runner_run', 'runner_rejected', 'gm_solved', 'stage_opened',
                               'sync_round', 'captcha_round', 'circle_try', 'geo_guess', 'quiz_try', 'scripted_sent')
+                   -- v3 stage types log their rounds as '<type>_…' events.
+                   or ev.kind like s.type || '\_%')
             order by ev.id desc limit 200) e));
 end $$;
 
+-- New draft stage in a puzzle: p_campaign, else p_after's puzzle, else the first.
+drop function if exists public.admin_stage_create(text, text, jsonb, jsonb, uuid);
 create or replace function public.admin_stage_create(p_type text, p_title text, p_public jsonb default '{}'::jsonb,
-                                                     p_secret jsonb default '{}'::jsonb, p_after uuid default null)
+                                                     p_secret jsonb default '{}'::jsonb, p_after uuid default null,
+                                                     p_campaign uuid default null, p_placement jsonb default null)
 returns jsonb
 language plpgsql volatile security definer
 set search_path = pg_catalog, game, extensions, pg_temp
 as $$
 declare
   v_pos int;
+  v_c   uuid;
   s     game.stages;
 begin
   perform game.require_admin();
   if p_type is null or p_type !~ '^[a-z][a-z0-9_]{1,30}$' then perform game.fail('bad_type'); end if;
+  v_c := game.pick_campaign(coalesce(p_campaign, game.campaign_of_stage(p_after)));
 
   if p_after is not null then
-    select position + 1 into v_pos from game.stages where id = p_after;
+    select position + 1 into v_pos from game.stages where id = p_after and campaign_id = v_c;
   end if;
   if v_pos is null then
-    select coalesce(max(position), 0) + 1 into v_pos from game.stages;
+    select coalesce(max(position), 0) + 1 into v_pos from game.stages where campaign_id = v_c;
   else
-    update game.stages set position = position + 1 where position >= v_pos;
+    update game.stages set position = position + 1 where campaign_id = v_c and position >= v_pos;
   end if;
 
-  insert into game.stages (type, title, position, enabled, public_config, secret_config)
+  insert into game.stages (type, title, position, enabled, public_config, secret_config, campaign_id, placement)
   values (p_type, coalesce(nullif(btrim(p_title), ''), 'Untitled stage'), v_pos, false,
-          coalesce(p_public, '{}'::jsonb), coalesce(p_secret, '{}'::jsonb))
+          coalesce(p_public, '{}'::jsonb), coalesce(p_secret, '{}'::jsonb), v_c,
+          case when jsonb_typeof(p_placement) = 'object' then p_placement else '{}'::jsonb end)
   returning * into s;
   return game.stage_json(s, true);
 end $$;
@@ -1785,7 +1968,8 @@ begin
 end $$;
 
 -- Team-play settings for a stage. Only the keys present in `p` change:
---   { checkpoint: boolean, estMinutes: number | null }
+--   { checkpoint: boolean, estMinutes: number | null, placement: object }
+-- placement is where the stage sits in its puzzle's theme (see 00_schema.sql).
 create or replace function public.admin_stage_meta(p_id uuid, p jsonb) returns jsonb
 language plpgsql volatile security definer
 set search_path = pg_catalog, game, extensions, pg_temp
@@ -1796,6 +1980,7 @@ begin
   update game.stages set
     checkpoint  = case when p ? 'checkpoint' then coalesce((p ->> 'checkpoint')::boolean, false) else checkpoint end,
     est_minutes = case when p ? 'estMinutes' then greatest(0, nullif(p ->> 'estMinutes', '')::numeric) else est_minutes end,
+    placement   = case when jsonb_typeof(p -> 'placement') = 'object' then p -> 'placement' else placement end,
     updated_at  = now()
   where id = p_id
   returning * into s;
@@ -1816,20 +2001,24 @@ begin
   return game.stage_json(s);
 end $$;
 
--- p_ids: JSON array with every stage id, in the new order.
-create or replace function public.admin_stage_reorder(p_ids jsonb) returns jsonb
+-- p_ids: JSON array with every stage id of one puzzle, in the new order.
+-- The puzzle is p_campaign, or (older callers) the puzzle of the first id.
+drop function if exists public.admin_stage_reorder(jsonb);
+create or replace function public.admin_stage_reorder(p_ids jsonb, p_campaign uuid default null) returns jsonb
 language plpgsql volatile security definer
 set search_path = pg_catalog, game, extensions, pg_temp
 as $$
 declare
   v_given int;
   v_known int;
+  v_c     uuid;
 begin
   perform game.require_admin();
+  v_c := coalesce(p_campaign, game.campaign_of_stage(nullif(p_ids ->> 0, '')::uuid));
   select count(distinct x #>> '{}') into v_given from jsonb_array_elements(coalesce(p_ids, '[]'::jsonb)) x;
   select count(*) into v_known from game.stages
-  where id in (select (x #>> '{}')::uuid from jsonb_array_elements(p_ids) x);
-  if v_given <> v_known or v_known <> (select count(*) from game.stages) then
+  where campaign_id = v_c and id in (select (x #>> '{}')::uuid from jsonb_array_elements(p_ids) x);
+  if v_c is null or v_given <> v_known or v_known <> (select count(*) from game.stages where campaign_id = v_c) then
     perform game.fail('reorder_mismatch');
   end if;
 
@@ -1851,14 +2040,41 @@ begin
   perform game.require_admin();
   select * into src from game.stages where id = p_id;
   if not found then perform game.fail('not_found'); end if;
-  update game.stages set position = position + 1 where position > src.position;
-  insert into game.stages (type, title, position, enabled, public_config, secret_config, gm_notes, checkpoint, est_minutes)
+  update game.stages set position = position + 1 where campaign_id = src.campaign_id and position > src.position;
+  insert into game.stages (type, title, position, enabled, public_config, secret_config, gm_notes, checkpoint, est_minutes,
+                           campaign_id, placement)
   values (src.type, left(src.title || ' (copy)', 200), src.position + 1, false,
-          src.public_config, src.secret_config, src.gm_notes, src.checkpoint, src.est_minutes)
+          src.public_config, src.secret_config, src.gm_notes, src.checkpoint, src.est_minutes,
+          src.campaign_id, src.placement)
   returning * into s;
   insert into game.scripted_messages (stage_id, target, target_player_id, trigger, threshold, kind, body, enabled, position)
   select s.id, target, target_player_id, trigger, threshold, kind, body, enabled, position
   from game.scripted_messages where stage_id = src.id;
+  return game.stage_json(s, true);
+end $$;
+
+-- Copy a stage into another puzzle (as a draft at the end), so a good
+-- challenge can be reused for a second family team. Its placement is left
+-- behind, since the other puzzle's theme has different residents/rooms.
+-- Scripted messages come along, minus any aimed at one particular player.
+create or replace function public.admin_stage_copy_to(p_id uuid, p_campaign uuid) returns jsonb
+language plpgsql volatile security definer
+set search_path = pg_catalog, game, extensions, pg_temp
+as $$
+declare
+  src game.stages;
+  s   game.stages;
+begin
+  perform game.require_admin();
+  select * into src from game.stages where id = p_id;
+  if not found or not exists (select 1 from game.campaigns where id = p_campaign) then perform game.fail('not_found'); end if;
+  insert into game.stages (type, title, position, enabled, public_config, secret_config, gm_notes, checkpoint, est_minutes, campaign_id)
+  values (src.type, src.title, (select coalesce(max(position), 0) + 1 from game.stages where campaign_id = p_campaign), false,
+          src.public_config, src.secret_config, src.gm_notes, src.checkpoint, src.est_minutes, p_campaign)
+  returning * into s;
+  insert into game.scripted_messages (stage_id, target, target_player_id, trigger, threshold, kind, body, enabled, position)
+  select s.id, target, null, trigger, threshold, kind, body, enabled, position
+  from game.scripted_messages where stage_id = src.id and target <> 'player';
   return game.stage_json(s, true);
 end $$;
 
@@ -1948,7 +2164,9 @@ end $$;
 
 -- Teams ------------------------------------------------------------------------
 
-create or replace function public.admin_team_create(p_name text, p_is_test boolean default false, p_require_all boolean default true)
+drop function if exists public.admin_team_create(text, boolean, boolean);
+create or replace function public.admin_team_create(p_name text, p_is_test boolean default false, p_require_all boolean default true,
+                                                    p_campaign uuid default null)
 returns jsonb
 language plpgsql volatile security definer
 set search_path = pg_catalog, game, extensions, pg_temp
@@ -1956,20 +2174,33 @@ as $$
 declare t game.teams;
 begin
   perform game.require_admin();
-  insert into game.teams (name, is_test, require_all)
-  values (coalesce(nullif(btrim(p_name), ''), 'Team'), coalesce(p_is_test, false), coalesce(p_require_all, true))
+  insert into game.teams (name, is_test, require_all, campaign_id)
+  values (coalesce(nullif(btrim(p_name), ''), 'Team'), coalesce(p_is_test, false), coalesce(p_require_all, true),
+          game.pick_campaign(p_campaign))
   returning * into t;
   return game.admin_team_json(t);
 end $$;
 
--- p: { name, isTest, requireAll, gmNotes } — only keys present change.
+-- p: { name, isTest, requireAll, gmNotes, campaignId } — only keys present change.
+-- Moving a team to another puzzle keeps whatever they did in the old one (it
+-- comes back if they're moved back) and re-opens their finish screen.
 create or replace function public.admin_team_update(p_id uuid, p jsonb) returns jsonb
 language plpgsql volatile security definer
 set search_path = pg_catalog, game, extensions, pg_temp
 as $$
-declare t game.teams;
+declare
+  t     game.teams;
+  v_new uuid := nullif(p ->> 'campaignId', '')::uuid;
 begin
   perform game.require_admin();
+  if v_new is not null then
+    if not exists (select 1 from game.campaigns where id = v_new) then perform game.fail('not_found'); end if;
+    if exists (select 1 from game.teams where id = p_id and campaign_id <> v_new and not is_preview) then
+      update game.teams set campaign_id = v_new, completed_at = null where id = p_id;
+      update game.players set completed_at = null where team_id = p_id;
+      perform game.log_team_event(p_id, null, 'gm_moved_puzzle', jsonb_build_object('to', v_new));
+    end if;
+  end if;
   update game.teams set
     name        = case when p ? 'name' then coalesce(nullif(btrim(p ->> 'name'), ''), name) else name end,
     is_test     = case when p ? 'isTest' then coalesce((p ->> 'isTest')::boolean, is_test) else is_test end,
@@ -2074,8 +2305,9 @@ begin
         'live', case when g.team_id is not null and v_any is not null then game.dispatch_live(s, v_any) end)
         order by s.position, s.created_at), '[]'::jsonb)
       from game.stages s
-      left join game.stage_plan() sp on sp.stage_id = s.id
-      left join game.team_progress g on g.stage_id = s.id and g.team_id = t.id),
+      left join game.stage_plan(t.campaign_id) sp on sp.stage_id = s.id
+      left join game.team_progress g on g.stage_id = s.id and g.team_id = t.id
+      where s.campaign_id = t.campaign_id),
     'events', (
       select coalesce(jsonb_agg(game.event_json(e) order by e.id desc), '[]'::jsonb)
       from (select * from game.events where team_id = t.id order by id desc limit 300) e),
@@ -2136,9 +2368,10 @@ end $$;
 -- New player. Put them on an existing team (p_team_id), or leave it null to
 -- start a new team named p_team_name (defaults to the player's name).
 drop function if exists public.admin_player_create(text, text, text);
+drop function if exists public.admin_player_create(text, text, text, uuid, text, boolean);
 create or replace function public.admin_player_create(p_username text, p_display_name text, p_key text,
                                                       p_team_id uuid default null, p_team_name text default null,
-                                                      p_team_is_test boolean default false)
+                                                      p_team_is_test boolean default false, p_team_campaign uuid default null)
 returns jsonb
 language plpgsql volatile security definer
 set search_path = pg_catalog, game, extensions, pg_temp
@@ -2158,7 +2391,8 @@ begin
     perform game.fail('not_found');
   end if;
   if v_team is null then
-    insert into game.teams (name, is_test) values (coalesce(nullif(btrim(p_team_name), ''), v_name), coalesce(p_team_is_test, false))
+    insert into game.teams (name, is_test, campaign_id)
+    values (coalesce(nullif(btrim(p_team_name), ''), v_name), coalesce(p_team_is_test, false), game.pick_campaign(p_team_campaign))
     returning id into v_team;
   end if;
   insert into game.players (username, display_name, key_hash, team_id)
@@ -2308,9 +2542,12 @@ drop function if exists public.admin_progress_reset(uuid, uuid);
 
 -- Messages -------------------------------------------------------------------
 
--- p_player_ids: JSON array of player ids, or null for every (non-test) player.
+-- p_player_ids: JSON array of player ids, or null for every (non-test) player
+-- — of one puzzle when p_campaign is given.
 -- Tokens are filled in per recipient, so "{player}, nice try" greets each by name.
-create or replace function public.admin_message_send(p_player_ids jsonb, p_kind text, p_body text, p_stage uuid default null)
+drop function if exists public.admin_message_send(jsonb, text, text, uuid);
+create or replace function public.admin_message_send(p_player_ids jsonb, p_kind text, p_body text, p_stage uuid default null,
+                                                     p_campaign uuid default null)
 returns jsonb
 language plpgsql volatile security definer
 set search_path = pg_catalog, game, extensions, pg_temp
@@ -2327,7 +2564,7 @@ begin
     select p.id from game.players p join game.teams t on t.id = p.team_id
     where not p.is_preview
       and (case when p_player_ids is null or jsonb_typeof(p_player_ids) = 'null'
-                then not t.is_test
+                then not t.is_test and (p_campaign is null or t.campaign_id = p_campaign)
                 else p.id in (select (x #>> '{}')::uuid from jsonb_array_elements(p_player_ids) x) end)
   loop
     perform game.deliver_message(v_to, p_kind, game.render_message(btrim(p_body), v_to, v_to, p_stage), p_stage);
@@ -2365,44 +2602,186 @@ end $$;
 
 -- Settings -------------------------------------------------------------------
 
-create or replace function public.admin_settings_save(p jsonb) returns jsonb
+-- Site-wide settings: { title, tagline, signinNote, defaultAttemptsPerMinute }.
+-- For older callers, any puzzle keys in `p` (playMode, finale…, completeTitle…)
+-- are applied to p_campaign (default: the first puzzle).
+drop function if exists public.admin_settings_save(jsonb);
+create or replace function public.admin_settings_save(p jsonb, p_campaign uuid default null) returns jsonb
 language plpgsql volatile security definer
 set search_path = pg_catalog, game, extensions, pg_temp
 as $$
+declare v_puzzle jsonb;
+begin
+  perform game.require_admin();
+  update game.settings set
+    title                       = coalesce(nullif(btrim(p ->> 'title'), ''), title),
+    tagline                     = coalesce(p ->> 'tagline', tagline),
+    signin_note                 = coalesce(p ->> 'signinNote', signin_note),
+    default_attempts_per_minute = greatest(0, least(600, coalesce((p ->> 'defaultAttemptsPerMinute')::int, default_attempts_per_minute))),
+    revision                    = revision + 1,
+    updated_at                  = now()
+  where id = 1;
+
+  v_puzzle := (select coalesce(jsonb_object_agg(key, value), '{}'::jsonb) from jsonb_each(coalesce(p, '{}'::jsonb))
+               where key in ('playMode', 'showStageNumbers', 'showStageTotal', 'waitingNote', 'completeTitle',
+                             'completeBody', 'completeImage', 'finaleLat', 'finaleLng', 'finaleLabel', 'finaleNote',
+                             'finaleMapLink', 'targetMinutes'));
+  if v_puzzle <> '{}'::jsonb then
+    perform game.save_campaign(game.pick_campaign(p_campaign), v_puzzle);
+  end if;
+  return game.settings_json();
+end $$;
+
+-- Puzzles --------------------------------------------------------------------
+
+-- Apply a patch to one puzzle. Only keys present change:
+--   { name, title, tagline, theme, themeConfig, playMode, showStageNumbers,
+--     showStageTotal, waitingNote, completeTitle, completeBody, completeImage,
+--     finaleLat, finaleLng, finaleLabel, finaleNote, finaleMapLink,
+--     targetMinutes, gmNotes }
+create or replace function game.save_campaign(p_id uuid, p jsonb) returns game.campaigns
+language plpgsql as $$
 declare
   v_lat float8;
   v_lng float8;
+  c     game.campaigns;
 begin
-  perform game.require_admin();
   if p ? 'finaleLat' then v_lat := nullif(p ->> 'finaleLat', '')::float8; end if;
   if p ? 'finaleLng' then v_lng := nullif(p ->> 'finaleLng', '')::float8; end if;
   if (v_lat is not null and (v_lat < -90 or v_lat > 90)) or (v_lng is not null and (v_lng < -180 or v_lng > 180)) then
     perform game.fail('bad_coordinates');
   end if;
   if p ? 'playMode' and p ->> 'playMode' not in ('board', 'path') then perform game.fail('bad_mode'); end if;
+  if p ? 'theme' and coalesce(p ->> 'theme', '') !~ '^[a-z][a-z0-9_]{1,30}$' then perform game.fail('bad_theme'); end if;
+  if p ? 'themeConfig' and coalesce(jsonb_typeof(p -> 'themeConfig'), 'null') <> 'object' then perform game.fail('bad_theme'); end if;
 
-  update game.settings set
-    title                       = coalesce(nullif(btrim(p ->> 'title'), ''), title),
-    tagline                     = coalesce(p ->> 'tagline', tagline),
-    signin_note                 = coalesce(p ->> 'signinNote', signin_note),
-    complete_title              = coalesce(p ->> 'completeTitle', complete_title),
-    complete_body               = coalesce(p ->> 'completeBody', complete_body),
-    complete_image              = case when p ? 'completeImage' then nullif(p ->> 'completeImage', '') else complete_image end,
-    show_stage_numbers          = coalesce((p ->> 'showStageNumbers')::boolean, show_stage_numbers),
-    show_stage_total            = coalesce((p ->> 'showStageTotal')::boolean, show_stage_total),
-    default_attempts_per_minute = greatest(0, least(600, coalesce((p ->> 'defaultAttemptsPerMinute')::int, default_attempts_per_minute))),
-    play_mode                   = coalesce(p ->> 'playMode', play_mode),
-    finale_lat                  = case when p ? 'finaleLat' then v_lat else finale_lat end,
-    finale_lng                  = case when p ? 'finaleLng' then v_lng else finale_lng end,
-    finale_label                = coalesce(p ->> 'finaleLabel', finale_label),
-    finale_note                 = coalesce(p ->> 'finaleNote', finale_note),
-    finale_map_link             = coalesce((p ->> 'finaleMapLink')::boolean, finale_map_link),
-    waiting_note                = coalesce(p ->> 'waitingNote', waiting_note),
-    target_minutes              = greatest(10, least(100000, coalesce((p ->> 'targetMinutes')::int, target_minutes))),
-    revision                    = revision + 1,
-    updated_at                  = now()
-  where id = 1;
-  return game.settings_json();
+  update game.campaigns set
+    name               = coalesce(nullif(btrim(p ->> 'name'), ''), name),
+    title              = coalesce(nullif(btrim(p ->> 'title'), ''), title),
+    tagline            = coalesce(p ->> 'tagline', tagline),
+    theme              = coalesce(p ->> 'theme', theme),
+    theme_config       = case when p ? 'themeConfig' then p -> 'themeConfig' else theme_config end,
+    play_mode          = coalesce(p ->> 'playMode', play_mode),
+    show_stage_numbers = coalesce((p ->> 'showStageNumbers')::boolean, show_stage_numbers),
+    show_stage_total   = coalesce((p ->> 'showStageTotal')::boolean, show_stage_total),
+    waiting_note       = coalesce(p ->> 'waitingNote', waiting_note),
+    complete_title     = coalesce(p ->> 'completeTitle', complete_title),
+    complete_body      = coalesce(p ->> 'completeBody', complete_body),
+    complete_image     = case when p ? 'completeImage' then nullif(p ->> 'completeImage', '') else complete_image end,
+    finale_lat         = case when p ? 'finaleLat' then v_lat else finale_lat end,
+    finale_lng         = case when p ? 'finaleLng' then v_lng else finale_lng end,
+    finale_label       = coalesce(p ->> 'finaleLabel', finale_label),
+    finale_note        = coalesce(p ->> 'finaleNote', finale_note),
+    finale_map_link    = coalesce((p ->> 'finaleMapLink')::boolean, finale_map_link),
+    target_minutes     = greatest(10, least(100000, coalesce((p ->> 'targetMinutes')::int, target_minutes))),
+    gm_notes           = coalesce(p ->> 'gmNotes', gm_notes),
+    updated_at         = now()
+  where id = p_id
+  returning * into c;
+  if not found then perform game.fail('not_found'); end if;
+  return c;
+end $$;
+
+create or replace function public.admin_campaigns() returns jsonb
+language plpgsql stable security definer
+set search_path = pg_catalog, game, extensions, pg_temp
+as $$
+begin
+  perform game.require_admin();
+  return (select coalesce(jsonb_agg(game.campaign_json(c) order by c.position, c.created_at), '[]'::jsonb) from game.campaigns c);
+end $$;
+
+-- A new, empty puzzle (p_copy_from: copy that puzzle's copy, theme and every
+-- stage — as drafts — so a second team can get a variation of the first).
+create or replace function public.admin_campaign_create(p_name text, p_theme text default 'classic', p_copy_from uuid default null)
+returns jsonb
+language plpgsql volatile security definer
+set search_path = pg_catalog, game, extensions, pg_temp
+as $$
+declare
+  c   game.campaigns;
+  src game.campaigns;
+  st  game.stages;
+  v_s uuid;
+begin
+  perform game.require_admin();
+  if coalesce(p_theme, 'classic') !~ '^[a-z][a-z0-9_]{1,30}$' then perform game.fail('bad_theme'); end if;
+  if p_copy_from is not null then
+    select * into src from game.campaigns where id = p_copy_from;
+    if not found then perform game.fail('not_found'); end if;
+    insert into game.campaigns (name, title, tagline, theme, theme_config, play_mode, show_stage_numbers, show_stage_total,
+                                waiting_note, complete_title, complete_body, complete_image, finale_label, finale_note,
+                                finale_map_link, target_minutes, position)
+    values (coalesce(nullif(btrim(p_name), ''), src.name || ' (copy)'), src.title, src.tagline, src.theme, src.theme_config,
+            src.play_mode, src.show_stage_numbers, src.show_stage_total, src.waiting_note, src.complete_title,
+            src.complete_body, src.complete_image, src.finale_label, src.finale_note, src.finale_map_link,
+            src.target_minutes, (select coalesce(max(position), 0) + 1 from game.campaigns))
+    returning * into c;
+    -- The prize location is deliberately NOT copied: each puzzle hides its own.
+    for st in select * from game.stages where campaign_id = src.id order by position, created_at loop
+      insert into game.stages (type, title, position, enabled, public_config, secret_config, gm_notes, checkpoint,
+                               est_minutes, campaign_id, placement)
+      values (st.type, st.title, st.position, false, st.public_config, st.secret_config, st.gm_notes, st.checkpoint,
+              st.est_minutes, c.id, st.placement)
+      returning id into v_s;
+      insert into game.scripted_messages (stage_id, target, target_player_id, trigger, threshold, kind, body, enabled, position)
+      select v_s, target, null, trigger, threshold, kind, body, enabled, position
+      from game.scripted_messages where stage_id = st.id and target <> 'player';
+    end loop;
+  else
+    insert into game.campaigns (name, title, theme, position, play_mode)
+    values (coalesce(nullif(btrim(p_name), ''), 'New puzzle'), coalesce(nullif(btrim(p_name), ''), 'The Gauntlet'),
+            coalesce(p_theme, 'classic'), (select coalesce(max(position), 0) + 1 from game.campaigns), 'board')
+    returning * into c;
+  end if;
+  return game.campaign_json(c);
+end $$;
+
+create or replace function public.admin_campaign_save(p_id uuid, p jsonb) returns jsonb
+language plpgsql volatile security definer
+set search_path = pg_catalog, game, extensions, pg_temp
+as $$
+begin
+  perform game.require_admin();
+  return game.campaign_json(game.save_campaign(p_id, coalesce(p, '{}'::jsonb)));
+end $$;
+
+-- Delete a puzzle and all of its stages. Refuses while any (non-preview) team
+-- still plays it, and never deletes the last puzzle. Returns the storage
+-- paths its stages referenced so the client can clean them up.
+create or replace function public.admin_campaign_delete(p_id uuid) returns jsonb
+language plpgsql volatile security definer
+set search_path = pg_catalog, game, extensions, pg_temp
+as $$
+declare
+  v_paths jsonb;
+  v_other uuid;
+begin
+  perform game.require_admin();
+  if not exists (select 1 from game.campaigns where id = p_id) then perform game.fail('not_found'); end if;
+  if exists (select 1 from game.teams where campaign_id = p_id and not is_preview) then perform game.fail('campaign_has_teams'); end if;
+  select id into v_other from game.campaigns where id <> p_id order by position, created_at limit 1;
+  if v_other is null then perform game.fail('last_campaign'); end if;
+  update game.teams set campaign_id = v_other where campaign_id = p_id and is_preview;
+  select coalesce(jsonb_agg(distinct x), '[]'::jsonb) into v_paths
+  from game.stages s, jsonb_array_elements(game.media_paths(s.public_config)) x where s.campaign_id = p_id;
+  v_paths := v_paths || coalesce((select jsonb_agg(complete_image) from game.campaigns where id = p_id and complete_image like 'media/%'), '[]'::jsonb);
+  delete from game.campaigns where id = p_id;
+  return jsonb_build_object('ok', true, 'mediaPaths', v_paths);
+end $$;
+
+-- Put one puzzle's teams back at the start (playtests between runs).
+create or replace function public.admin_campaign_reset(p_id uuid) returns jsonb
+language plpgsql volatile security definer
+set search_path = pg_catalog, game, extensions, pg_temp
+as $$
+declare r record;
+begin
+  perform game.require_admin();
+  for r in select id from game.teams where campaign_id = p_id and not is_preview loop
+    perform game.reset_team(r.id, false);
+  end loop;
+  return jsonb_build_object('ok', true);
 end $$;
 
 create or replace function public.admin_reset_all_progress() returns jsonb
@@ -2440,13 +2819,15 @@ begin
 
   select * into p from game.players where is_preview order by created_at limit 1;
   if not found then
-    insert into game.teams (name, is_preview) values ('Preview', true) returning id into v_team;
+    insert into game.teams (name, is_preview, campaign_id) values ('Preview', true, game.campaign_of_stage(p_stage)) returning id into v_team;
     insert into game.players (username, display_name, key_hash, is_preview, team_id)
     values ('preview-' || substr(game.new_token(), 1, 10), 'Game Master',
             extensions.crypt(game.new_token(), extensions.gen_salt('bf', 6)), true, v_team)
     returning * into p;
   end if;
   v_team := p.team_id;
+  -- The preview renders in the stage's own puzzle (theme, residents, floors).
+  update game.teams set campaign_id = game.campaign_of_stage(p_stage) where id = v_team;
 
   update game.players set forced_stage_id = p_stage, revision = revision + 1, started_at = coalesce(started_at, now())
   where id = p.id;
@@ -2613,6 +2994,100 @@ language sql stable as $$
     'round', coalesce((st ->> 'round')::int, 0),
     'rounds', (select jsonb_array_length(coalesce(public_config -> 'rounds', '[]'::jsonb)) from game.stages where id = p_stage))
   from game.progress_state(p_player, p_stage) st
+$$;
+
+-- ===========================================================================
+-- src/stages/catch/server.sql
+-- ===========================================================================
+
+-- Stage type: catch --------------------------------------------------------------------
+-- Tap glowing specks before they vanish. Spawn times come from a seed issued
+-- at 'start'; game.catch_spawn mirrors src/stages/catch/spawns.ts so each
+-- claimed catch is re-checked: right speck, inside its lifetime, not in the
+-- future. Decoys cost a point.
+--
+-- public_config: { body, itemName, decoyName, target, seconds, speed, decoys, color }
+-- member state:  { run: { seed, startedAt }, best }
+
+create or replace function game.catch_spawn(p_seed bigint, p_k int, p_seconds int, p_target int, p_speed int, p_decoys boolean,
+                                            out t bigint, out life bigint, out decoy boolean)
+language plpgsql immutable as $$
+declare
+  iv    bigint := greatest(120, floor((p_seconds * 1000) / (p_target * 1.7::float8)))::bigint;
+  speed int := greatest(1, least(5, p_speed));
+begin
+  t := p_k * iv + floor(game.click_rand(p_seed, p_k, 1) * iv * 0.8::float8)::bigint;
+  life := floor((2600 - speed * 320) * (0.7::float8 + 0.6::float8 * game.click_rand(p_seed, p_k, 2)))::bigint;
+  decoy := p_decoys and game.click_rand(p_seed, p_k, 5) < 0.2::float8;
+end $$;
+
+create or replace function game.view_catch(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select (s.public_config - 'body') || jsonb_build_object(
+    'body', game.render_tokens(coalesce(s.public_config ->> 'body', ''), p_player, s.id),
+    'best', coalesce((ms ->> 'best')::int, 0),
+    'run', null)
+  from game.stages s, game.member_state(p_player, p_stage) ms
+  where s.id = p_stage
+$$;
+
+create or replace function game.act_catch(p_stage uuid, p_player uuid, p_action text, p_payload jsonb) returns jsonb
+language plpgsql as $$
+declare
+  s        game.stages;
+  ms       jsonb := game.member_state(p_player, p_stage);
+  v_run    jsonb := ms -> 'run';
+  v_secs   int;
+  v_target int;
+  v_speed  int;
+  v_decoys boolean;
+  v_seed   bigint;
+  v_wall   float8;
+  c        jsonb;
+  v_k      int;
+  v_t      bigint;
+  v_seen   int[] := '{}';
+  v_score  int := 0;
+  v_max    int;
+  sp       record;
+begin
+  select * into s from game.stages where id = p_stage;
+  v_secs := greatest(5, least(300, coalesce((s.public_config ->> 'seconds')::int, 40)));
+  v_target := greatest(1, coalesce((s.public_config ->> 'target')::int, 30));
+  v_speed := coalesce((s.public_config ->> 'speed')::int, 2);
+  v_decoys := coalesce((s.public_config ->> 'decoys')::boolean, true);
+
+  if p_action = 'start' then
+    v_seed := game.rand_seed();
+    perform game.set_member_state(p_player, p_stage, ms || jsonb_build_object('run', jsonb_build_object('seed', v_seed, 'startedAt', game.epoch())));
+    return jsonb_build_object('solved', false, 'seed', v_seed);
+  end if;
+  if p_action <> 'finish' then return jsonb_build_object('ok', false, 'error', 'unsupported'); end if;
+  if coalesce(jsonb_typeof(v_run), 'null') <> 'object' then return jsonb_build_object('ok', false, 'error', 'no_run'); end if;
+
+  v_seed := (v_run ->> 'seed')::bigint;
+  v_wall := (game.epoch() - (v_run ->> 'startedAt')::float8) * 1000;
+  v_max := ceil((v_secs * 1000)::float8 / greatest(120, floor((v_secs * 1000) / (v_target * 1.7::float8))))::int;
+  for c in select * from jsonb_array_elements(coalesce(p_payload -> 'catches', '[]'::jsonb)) limit 1000 loop
+    v_k := (c ->> 'k')::int;
+    v_t := round((c ->> 't')::numeric)::bigint;
+    if v_k is null or v_t is null or v_k < 0 or v_k >= v_max or v_k = any(v_seen) then continue; end if;
+    if v_t > v_secs * 1000 or v_t > v_wall + 3000 then continue; end if;
+    select * into sp from game.catch_spawn(v_seed, v_k, v_secs, v_target, v_speed, v_decoys);
+    if v_t < sp.t or v_t > sp.t + sp.life + 150 then continue; end if;
+    v_seen := v_seen || v_k;
+    v_score := v_score + case when sp.decoy then -1 else 1 end;
+  end loop;
+
+  perform game.record_attempt(p_player, p_stage, v_score || ' / ' || v_target, v_score >= v_target);
+  perform game.set_member_state(p_player, p_stage, (ms - 'run') || jsonb_build_object('best', greatest(v_score, coalesce((ms ->> 'best')::int, 0))));
+  return jsonb_build_object('solved', v_score >= v_target, 'score', v_score, 'target', v_target);
+end $$;
+
+create or replace function game.live_catch(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('best', coalesce(max((v ->> 'best')::int), 0))
+  from jsonb_each(coalesce(game.progress_state(p_player, p_stage) -> 'members', '{}'::jsonb)) as m(k, v)
 $$;
 
 -- ===========================================================================
@@ -3150,6 +3625,448 @@ language sql stable as $$
 $$;
 
 -- ===========================================================================
+-- src/stages/connections/server.sql
+-- ===========================================================================
+
+-- Stage type: connections --------------------------------------------------------
+-- Sixteen words in four secret groups. A guess is four words; a right guess
+-- reveals that group, a wrong one costs a mistake ("one away" if three of the
+-- four share a group). Out of mistakes → the board resets.
+--
+-- public_config: { body, mistakes }
+-- secret_config: { groups: [{ name, words: [4], level }] }
+-- state: { found: [group index], mistakes, resets, guessed: [sorted word lists] }
+
+create or replace function game.conn_norm(p text) returns text
+language sql immutable as $$ select upper(btrim(regexp_replace(coalesce(p, ''), '\s+', ' ', 'g'))) $$;
+
+create or replace function game.view_connections(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  with s as (select * from game.stages where id = p_stage),
+  st as (select game.progress_state(p_player, p_stage) as st),
+  g as (
+    select (ord - 1)::int as idx, grp
+    from s, jsonb_array_elements(coalesce(s.secret_config -> 'groups', '[]'::jsonb)) with ordinality as x(grp, ord)
+  ),
+  found as (select (x #>> '{}')::int as idx, o from st, jsonb_array_elements(coalesce(st.st -> 'found', '[]'::jsonb)) with ordinality as f(x, o))
+  select jsonb_build_object(
+    'body', game.render_tokens(coalesce(s.public_config ->> 'body', ''), p_player, s.id),
+    'mistakes', greatest(1, coalesce((s.public_config ->> 'mistakes')::int, 4)),
+    'mistakesLeft', greatest(0, greatest(1, coalesce((s.public_config ->> 'mistakes')::int, 4)) - coalesce((st.st ->> 'mistakes')::int, 0)),
+    'found', (select coalesce(jsonb_agg(jsonb_build_object('name', g.grp ->> 'name', 'level', coalesce((g.grp ->> 'level')::int, 0),
+                                                           'words', (select jsonb_agg(game.conn_norm(w #>> '{}')) from jsonb_array_elements(g.grp -> 'words') w))
+                                        order by found.o), '[]'::jsonb)
+              from found join g on g.idx = found.idx),
+    'words', (select coalesce(jsonb_agg(game.conn_norm(w #>> '{}') order by md5(s.id::text || game.team_of(p_player)::text || game.conn_norm(w #>> '{}'))), '[]'::jsonb)
+              from g, jsonb_array_elements(g.grp -> 'words') w
+              where g.idx not in (select idx from found)))
+  from s, st
+$$;
+
+create or replace function game.act_connections(p_stage uuid, p_player uuid, p_action text, p_payload jsonb) returns jsonb
+language plpgsql as $$
+declare
+  s        game.stages;
+  st       jsonb := game.progress_state(p_player, p_stage);
+  v_found  jsonb := coalesce(st -> 'found', '[]'::jsonb);
+  v_max    int;
+  v_miss   int := coalesce((st ->> 'mistakes')::int, 0);
+  v_guess  text[];
+  v_key    text;
+  g        record;
+  v_hit    int;
+  v_best   int := 0;
+  v_group  jsonb;
+  v_n      int;
+begin
+  if p_action <> 'guess' then return jsonb_build_object('ok', false, 'error', 'unsupported'); end if;
+  select * into s from game.stages where id = p_stage;
+  v_max := greatest(1, coalesce((s.public_config ->> 'mistakes')::int, 4));
+
+  select array_agg(distinct game.conn_norm(x #>> '{}') order by game.conn_norm(x #>> '{}')) into v_guess
+  from jsonb_array_elements(coalesce(p_payload -> 'words', '[]'::jsonb)) x;
+  if coalesce(array_length(v_guess, 1), 0) <> 4 then return jsonb_build_object('ok', false, 'error', 'pick_four'); end if;
+  v_key := array_to_string(v_guess, '|');
+  if coalesce(st -> 'guessed', '[]'::jsonb) ? v_key then
+    return jsonb_build_object('ok', false, 'error', 'already_guessed');
+  end if;
+
+  for g in select (ord - 1)::int as idx, grp
+           from jsonb_array_elements(coalesce(s.secret_config -> 'groups', '[]'::jsonb)) with ordinality as x(grp, ord) loop
+    if v_found @> to_jsonb(g.idx) then continue; end if;
+    select count(*) into v_hit from jsonb_array_elements(g.grp -> 'words') w where game.conn_norm(w #>> '{}') = any(v_guess);
+    if v_hit = 4 then
+      v_found := v_found || to_jsonb(g.idx);
+      v_group := jsonb_build_object('name', g.grp ->> 'name', 'level', coalesce((g.grp ->> 'level')::int, 0),
+                                    'words', (select jsonb_agg(game.conn_norm(w #>> '{}')) from jsonb_array_elements(g.grp -> 'words') w));
+      exit;
+    end if;
+    v_best := greatest(v_best, v_hit);
+  end loop;
+
+  if v_group is not null then
+    select jsonb_array_length(coalesce(s.secret_config -> 'groups', '[]'::jsonb)) into v_n;
+    perform game.record_attempt(p_player, p_stage, v_key, true);
+    perform game.set_progress_state(p_player, p_stage, st || jsonb_build_object('found', v_found,
+      'guessed', coalesce(st -> 'guessed', '[]'::jsonb) || to_jsonb(v_key)));
+    return jsonb_build_object('solved', jsonb_array_length(v_found) >= v_n, 'correct', true, 'group', v_group);
+  end if;
+
+  v_miss := v_miss + 1;
+  perform game.record_attempt(p_player, p_stage, v_key, false, jsonb_build_object('oneAway', v_best = 3));
+  if v_miss >= v_max then
+    -- Out of mistakes: start the board again (keep count of resets for the GM).
+    perform game.set_progress_state(p_player, p_stage, jsonb_build_object('found', '[]'::jsonb, 'mistakes', 0,
+      'resets', coalesce((st ->> 'resets')::int, 0) + 1, 'guessed', '[]'::jsonb));
+    return jsonb_build_object('solved', false, 'correct', false, 'oneAway', v_best = 3, 'reset', true);
+  end if;
+  perform game.set_progress_state(p_player, p_stage, st || jsonb_build_object('mistakes', v_miss,
+    'guessed', coalesce(st -> 'guessed', '[]'::jsonb) || to_jsonb(v_key)));
+  return jsonb_build_object('solved', false, 'correct', false, 'oneAway', v_best = 3, 'mistakesLeft', v_max - v_miss);
+end $$;
+
+create or replace function game.live_connections(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('found', coalesce(st -> 'found', '[]'::jsonb), 'mistakes', coalesce((st ->> 'mistakes')::int, 0),
+                            'resets', coalesce((st ->> 'resets')::int, 0))
+  from game.progress_state(p_player, p_stage) st
+$$;
+
+-- ===========================================================================
+-- src/stages/crossword/server.sql
+-- ===========================================================================
+
+-- Stage type: crossword --------------------------------------------------------------
+-- A mini crossword. The solution is in secret_config; players get the grid's
+-- shape (where the black squares are) and the clues. The team's letters are
+-- kept in state so a refresh — or a teammate — picks up where they left off.
+--
+-- public_config: { body, width, height, across: { n: clue }, down: { n: clue }, feedback }
+-- secret_config: { solution: [row strings, '#' = black], attemptsPerMinute }
+-- state: { letters: [row-major letters], checks }
+
+create or replace function game.view_crossword(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object(
+    'body', game.render_tokens(coalesce(s.public_config ->> 'body', ''), p_player, s.id),
+    'width', coalesce((s.public_config ->> 'width')::int, 5),
+    'height', coalesce((s.public_config ->> 'height')::int, 5),
+    -- Only the shape: '#' stays, every letter becomes '.'.
+    'shape', (select coalesce(jsonb_agg(regexp_replace(r #>> '{}', '[^#]', '.', 'g') order by o), '[]'::jsonb)
+              from jsonb_array_elements(coalesce(s.secret_config -> 'solution', '[]'::jsonb)) with ordinality as x(r, o)),
+    'across', coalesce(s.public_config -> 'across', '{}'::jsonb),
+    'down', coalesce(s.public_config -> 'down', '{}'::jsonb),
+    'feedback', coalesce(s.public_config ->> 'feedback', 'count'),
+    'letters', coalesce(st -> 'letters', '[]'::jsonb))
+  from game.stages s, game.progress_state(p_player, p_stage) st
+  where s.id = p_stage
+$$;
+
+create or replace function game.act_crossword(p_stage uuid, p_player uuid, p_action text, p_payload jsonb) returns jsonb
+language plpgsql as $$
+declare
+  s        game.stages;
+  st       jsonb := game.progress_state(p_player, p_stage);
+  v_given  jsonb := coalesce(p_payload -> 'letters', '[]'::jsonb);
+  v_sol    text := '';
+  v_wait   int;
+  v_wrong  jsonb := '[]'::jsonb;
+  v_open   int := 0;
+  i        int;
+  v_want   text;
+  v_have   text;
+begin
+  select * into s from game.stages where id = p_stage;
+  select string_agg(r #>> '{}', '' order by o) into v_sol
+  from jsonb_array_elements(coalesce(s.secret_config -> 'solution', '[]'::jsonb)) with ordinality as x(r, o);
+  v_sol := coalesce(v_sol, '');
+  if coalesce(jsonb_typeof(v_given), 'null') <> 'array' then return jsonb_build_object('ok', false, 'error', 'bad_grid'); end if;
+  if jsonb_array_length(v_given) > 400 then return jsonb_build_object('ok', false, 'error', 'bad_grid'); end if;
+  -- Keep only single letters / digits.
+  select coalesce(jsonb_agg(left(upper(regexp_replace(coalesce(x #>> '{}', ''), '[^A-Za-z0-9]', '', 'g')), 1) order by o), '[]'::jsonb)
+    into v_given from jsonb_array_elements(v_given) with ordinality as t(x, o);
+
+  if p_action = 'save' then
+    perform game.set_progress_state(p_player, p_stage, st || jsonb_build_object('letters', v_given));
+    return jsonb_build_object('solved', false, 'saved', true);
+  end if;
+  if p_action <> 'check' then return jsonb_build_object('ok', false, 'error', 'unsupported'); end if;
+
+  v_wait := game.attempt_wait(p_player, p_stage, game.attempt_limit(p_stage));
+  if v_wait > 0 then return jsonb_build_object('ok', false, 'error', 'rate_limited', 'retryAfter', v_wait); end if;
+
+  for i in 1 .. length(v_sol) loop
+    v_want := substr(v_sol, i, 1);
+    if v_want = '#' then continue; end if;
+    v_open := v_open + 1;
+    v_have := coalesce(v_given ->> (i - 1), '');
+    if v_have <> v_want then v_wrong := v_wrong || to_jsonb(i - 1); end if;
+  end loop;
+
+  perform game.record_attempt(p_player, p_stage, (v_open - jsonb_array_length(v_wrong)) || ' / ' || v_open, jsonb_array_length(v_wrong) = 0);
+  perform game.set_progress_state(p_player, p_stage, st || jsonb_build_object('letters', v_given, 'checks', coalesce((st ->> 'checks')::int, 0) + 1));
+  return jsonb_build_object('solved', v_open > 0 and jsonb_array_length(v_wrong) = 0,
+    'wrongCount', case when coalesce(s.public_config ->> 'feedback', 'count') in ('count', 'cells') then jsonb_array_length(v_wrong) end,
+    'wrong', case when s.public_config ->> 'feedback' = 'cells' then v_wrong end);
+end $$;
+
+create or replace function game.live_crossword(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object(
+    'filled', (select count(*) from jsonb_array_elements_text(coalesce(st -> 'letters', '[]'::jsonb)) l where l <> ''),
+    'open', (select sum(length(regexp_replace(r #>> '{}', '#', '', 'g'))) from game.stages s, jsonb_array_elements(coalesce(s.secret_config -> 'solution', '[]'::jsonb)) r where s.id = p_stage),
+    'checks', coalesce((st ->> 'checks')::int, 0))
+  from game.progress_state(p_player, p_stage) st
+$$;
+
+-- ===========================================================================
+-- src/stages/decisions/server.sql
+-- ===========================================================================
+
+-- Stage type: decisions --------------------------------------------------------------
+-- A Reigns-style run: one card at a time, each with two or three choices that
+-- move some meters. The effects are secret until chosen. Win: get through
+-- `rounds` cards with the goal meter ≥ target (and, if failAtZero, nothing
+-- at zero). Each person plays their own runs.
+--
+-- public_config: { body, meters: [{ id, label, emoji, start }], goal: { meter, target }, rounds, failAtZero }
+-- secret_config: { cards: [{ id, who, emoji, look, text, choices: [{ label, effects: { meter: n }, reply }] }] }
+-- member state:  { run: { deck: [ids], i, meters }, runs, best }
+
+create or replace function game.dec_card(p_stage game.stages, p_id text) returns jsonb
+language sql immutable as $$
+  select c from jsonb_array_elements(coalesce(p_stage.secret_config -> 'cards', '[]'::jsonb)) c where c ->> 'id' = p_id limit 1
+$$;
+
+create or replace function game.dec_public_card(p_card jsonb) returns jsonb
+language sql immutable as $$
+  select case when p_card is null then null else jsonb_build_object(
+    'who', coalesce(p_card ->> 'who', ''), 'emoji', coalesce(p_card ->> 'emoji', ''), 'look', p_card -> 'look',
+    'text', coalesce(p_card ->> 'text', ''),
+    'choices', (select coalesce(jsonb_agg(ch ->> 'label' order by o), '[]'::jsonb)
+                from jsonb_array_elements(coalesce(p_card -> 'choices', '[]'::jsonb)) with ordinality as x(ch, o))) end
+$$;
+
+create or replace function game.view_decisions(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object(
+    'body', game.render_tokens(coalesce(s.public_config ->> 'body', ''), p_player, s.id),
+    'meters', coalesce(s.public_config -> 'meters', '[]'::jsonb),
+    'goal', coalesce(s.public_config -> 'goal', '{}'::jsonb),
+    'rounds', greatest(1, coalesce((s.public_config ->> 'rounds')::int, 10)),
+    'failAtZero', coalesce((s.public_config ->> 'failAtZero')::boolean, true),
+    'run', case when jsonb_typeof(ms -> 'run') = 'object' then jsonb_build_object(
+             'i', (ms -> 'run' ->> 'i')::int,
+             'meters', ms -> 'run' -> 'meters',
+             'card', game.dec_public_card(game.dec_card(s, ms -> 'run' -> 'deck' ->> ((ms -> 'run' ->> 'i')::int)))) end,
+    'runs', coalesce((ms ->> 'runs')::int, 0),
+    'best', coalesce((ms ->> 'best')::int, 0))
+  from game.stages s, game.member_state(p_player, p_stage) ms
+  where s.id = p_stage
+$$;
+
+create or replace function game.act_decisions(p_stage uuid, p_player uuid, p_action text, p_payload jsonb) returns jsonb
+language plpgsql as $$
+declare
+  s        game.stages;
+  ms       jsonb := game.member_state(p_player, p_stage);
+  v_run    jsonb := ms -> 'run';
+  v_rounds int;
+  v_deck   jsonb;
+  v_meters jsonb;
+  v_card   jsonb;
+  v_choice jsonb;
+  v_k      int := coalesce((p_payload ->> 'choice')::int, -1);
+  v_i      int;
+  v_eff    record;
+  v_cur    numeric;
+  v_deltas jsonb := '{}'::jsonb;
+  v_zero   text;
+  v_goal   text;
+  v_target numeric;
+  v_won    boolean;
+begin
+  select * into s from game.stages where id = p_stage;
+  v_rounds := greatest(1, coalesce((s.public_config ->> 'rounds')::int, 10));
+  v_goal := s.public_config -> 'goal' ->> 'meter';
+  v_target := coalesce((s.public_config -> 'goal' ->> 'target')::numeric, 50);
+
+  if p_action = 'start' then
+    select coalesce(jsonb_agg(c ->> 'id'), '[]'::jsonb) into v_deck
+    from (select c from jsonb_array_elements(coalesce(s.secret_config -> 'cards', '[]'::jsonb)) c order by random() limit v_rounds) x;
+    if jsonb_array_length(v_deck) = 0 then return jsonb_build_object('ok', false, 'error', 'empty'); end if;
+    select coalesce(jsonb_object_agg(m ->> 'id', coalesce((m ->> 'start')::numeric, 50)), '{}'::jsonb) into v_meters
+    from jsonb_array_elements(coalesce(s.public_config -> 'meters', '[]'::jsonb)) m;
+    v_run := jsonb_build_object('deck', v_deck, 'i', 0, 'meters', v_meters);
+    perform game.set_member_state(p_player, p_stage, ms || jsonb_build_object('run', v_run, 'runs', coalesce((ms ->> 'runs')::int, 0) + 1));
+    return jsonb_build_object('solved', false, 'meters', v_meters, 'i', 0,
+      'card', game.dec_public_card(game.dec_card(s, v_deck ->> 0)));
+  end if;
+
+  if p_action <> 'choose' then return jsonb_build_object('ok', false, 'error', 'unsupported'); end if;
+  if coalesce(jsonb_typeof(v_run), 'null') <> 'object' then return jsonb_build_object('ok', false, 'error', 'no_run'); end if;
+  v_i := (v_run ->> 'i')::int;
+  v_card := game.dec_card(s, v_run -> 'deck' ->> v_i);
+  v_choice := v_card -> 'choices' -> v_k;
+  if v_card is null or v_choice is null then return jsonb_build_object('ok', false, 'error', 'bad_choice'); end if;
+
+  v_meters := v_run -> 'meters';
+  for v_eff in select key, value from jsonb_each(coalesce(v_choice -> 'effects', '{}'::jsonb)) loop
+    if not v_meters ? v_eff.key then continue; end if;
+    v_cur := least(100, greatest(0, (v_meters ->> v_eff.key)::numeric + coalesce((v_eff.value #>> '{}')::numeric, 0)));
+    v_deltas := v_deltas || jsonb_build_object(v_eff.key, v_cur - (v_meters ->> v_eff.key)::numeric);
+    v_meters := v_meters || jsonb_build_object(v_eff.key, v_cur);
+  end loop;
+  v_i := v_i + 1;
+
+  if coalesce((s.public_config ->> 'failAtZero')::boolean, true) then
+    select key into v_zero from jsonb_each(v_meters) where (value #>> '{}')::numeric <= 0 limit 1;
+  end if;
+
+  perform game.log_event(p_player, p_stage, 'decisions_choice', jsonb_build_object('card', v_card ->> 'id', 'choice', v_k));
+
+  if v_zero is not null or v_i >= jsonb_array_length(v_run -> 'deck') then
+    v_won := v_zero is null and coalesce((v_meters ->> v_goal)::numeric, 0) >= v_target;
+    perform game.record_attempt(p_player, p_stage, coalesce(v_goal, '?') || ' ' || coalesce(v_meters ->> v_goal, '?'), v_won,
+      jsonb_build_object('zero', v_zero));
+    perform game.set_member_state(p_player, p_stage, (ms - 'run') || jsonb_build_object(
+      'best', greatest(coalesce((ms ->> 'best')::int, 0), coalesce((v_meters ->> v_goal)::numeric, 0)::int)));
+    return jsonb_build_object('solved', v_won, 'reply', coalesce(v_choice ->> 'reply', ''), 'deltas', v_deltas, 'meters', v_meters,
+      'over', true, 'won', v_won, 'zero', v_zero);
+  end if;
+
+  perform game.set_member_state(p_player, p_stage, ms || jsonb_build_object('run', v_run || jsonb_build_object('i', v_i, 'meters', v_meters)));
+  return jsonb_build_object('solved', false, 'reply', coalesce(v_choice ->> 'reply', ''), 'deltas', v_deltas, 'meters', v_meters,
+    'i', v_i, 'card', game.dec_public_card(game.dec_card(s, v_run -> 'deck' ->> v_i)));
+end $$;
+
+create or replace function game.live_decisions(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('runs', coalesce(sum((v ->> 'runs')::int), 0), 'best', coalesce(max((v ->> 'best')::int), 0))
+  from jsonb_each(coalesce(game.progress_state(p_player, p_stage) -> 'members', '{}'::jsonb)) as m(k, v)
+$$;
+
+-- ===========================================================================
+-- src/stages/espresso/server.sql
+-- ===========================================================================
+
+-- Stage type: espresso ---------------------------------------------------------------
+-- A tiny espresso model. Each team's machine has a hidden sweet-spot grind
+-- (state.target, drawn on first use). Finer than the sweet spot → higher
+-- pressure, longer shot, bitter; coarser → low pressure, gushing, sour.
+-- Dose and tamp nudge things too. The hopper holds one dose and the tank two
+-- shots, so refilling is part of the ritual.
+--
+-- public_config: { body, machineName, shots, tolerance: 'easy' | 'normal' | 'hard' }
+-- state: { target, beans, water, pulled, perfect, last, sourRun, bitterRun }
+
+create or replace function game.view_espresso(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object(
+    'body', game.render_tokens(coalesce(s.public_config ->> 'body', ''), p_player, s.id),
+    'machineName', coalesce(nullif(s.public_config ->> 'machineName', ''), 'The machine'),
+    'shots', greatest(1, coalesce((s.public_config ->> 'shots')::int, 1)),
+    'tolerance', coalesce(s.public_config ->> 'tolerance', 'normal'),
+    'beans', coalesce((st ->> 'beans')::numeric, 0),
+    'water', coalesce((st ->> 'water')::numeric, 0),
+    'perfect', coalesce((st ->> 'perfect')::int, 0),
+    'pulled', coalesce((st ->> 'pulled')::int, 0),
+    'last', st -> 'last')
+  from game.stages s, game.progress_state(p_player, p_stage) st
+  where s.id = p_stage
+$$;
+
+create or replace function game.act_espresso(p_stage uuid, p_player uuid, p_action text, p_payload jsonb) returns jsonb
+language plpgsql as $$
+declare
+  s        game.stages;
+  st       jsonb := game.progress_state(p_player, p_stage);
+  v_target int := (st ->> 'target')::int;
+  v_beans  numeric := coalesce((st ->> 'beans')::numeric, 0);
+  v_water  numeric := coalesce((st ->> 'water')::numeric, 0);
+  v_grind  int := round(coalesce((p_payload ->> 'grind')::numeric, 15))::int;
+  v_dose   numeric := round(coalesce((p_payload ->> 'dose')::numeric, 18), 1);
+  v_tamp   numeric := round(coalesce((p_payload ->> 'tamp')::numeric, 15), 1);
+  v_tol    numeric;
+  v_p      numeric;
+  v_t      numeric;
+  v_yield  numeric;
+  v_taste  text;
+  v_say    text;
+  v_ok     boolean;
+  v_res    jsonb;
+  v_perf   int := coalesce((st ->> 'perfect')::int, 0);
+  v_sour   int := coalesce((st ->> 'sourRun')::int, 0);
+  v_bitter int := coalesce((st ->> 'bitterRun')::int, 0);
+begin
+  select * into s from game.stages where id = p_stage;
+  if v_target is null then
+    v_target := 9 + floor(random() * 13)::int;   -- 9 … 21 on a 1–30 dial
+    st := st || jsonb_build_object('target', v_target);
+  end if;
+
+  if p_action = 'refill' then
+    if p_payload ->> 'what' = 'beans' then v_beans := 22; elsif p_payload ->> 'what' = 'water' then v_water := 250;
+    else return jsonb_build_object('ok', false, 'error', 'bad_refill'); end if;
+    perform game.set_progress_state(p_player, p_stage, st || jsonb_build_object('beans', v_beans, 'water', v_water));
+    return jsonb_build_object('solved', false, 'beans', v_beans, 'water', v_water);
+  end if;
+  if p_action <> 'pull' then return jsonb_build_object('ok', false, 'error', 'unsupported'); end if;
+
+  v_grind := greatest(1, least(30, v_grind));
+  v_dose := greatest(12, least(24, v_dose));
+  v_tamp := greatest(0, least(40, v_tamp));
+  if v_beans < v_dose then return jsonb_build_object('ok', false, 'error', 'no_beans'); end if;
+  if v_water < 120 then return jsonb_build_object('ok', false, 'error', 'no_water'); end if;
+
+  v_tol := case coalesce(s.public_config ->> 'tolerance', 'normal') when 'easy' then 1.5 when 'hard' then 0.6 else 1 end;
+  v_p := 9 + (v_target - v_grind) * 0.55 + (v_tamp - 15) * 0.06 + (v_dose - 18) * 0.3 + (random() - 0.5) * 0.3;
+  v_t := 28 + (v_target - v_grind) * 2.6 + (v_tamp - 15) * 0.3 + (v_dose - 18) * 1.5 + (random() - 0.5) * 2;
+  v_p := round(greatest(0, least(15, v_p))::numeric, 1);
+  v_t := round(greatest(4, least(90, v_t))::numeric, 0);
+  v_yield := round(least(60, v_dose * 2 * (30 / greatest(v_t, 10)) ^ 0.35)::numeric, 0);
+
+  if v_tamp < 6 then
+    v_taste := 'channeled'; v_say := 'Water found a shortcut through that loose puck. Tamp harder.';
+  elsif v_dose > 21 then
+    v_taste := 'overflow'; v_say := 'The basket’s overfilled — the portafilter barely locked in.';
+  elsif v_dose < 15 then
+    v_taste := 'weak'; v_say := 'Watery and sad. That’s not enough coffee in the basket.';
+  elsif v_p < 9 - 1.2 * v_tol or v_t < 28 - 5 * v_tol then
+    v_taste := 'sour'; v_say := 'Gushed out fast — thin and sour.';
+  elsif v_p > 9 + 1.2 * v_tol or v_t > 28 + 6 * v_tol then
+    v_taste := 'bitter'; v_say := 'It barely dripped — harsh and bitter.';
+  else
+    v_taste := 'perfect'; v_say := 'Syrupy, tiger-striped, sweet. *Chef’s kiss.*';
+  end if;
+  v_ok := v_taste = 'perfect';
+  v_sour := case when v_taste = 'sour' then v_sour + 1 else 0 end;
+  v_bitter := case when v_taste = 'bitter' then v_bitter + 1 else 0 end;
+  -- A gentle nudge after a few of the same mistake.
+  if v_sour >= 3 then v_say := v_say || ' (Fast and sour usually means: grind finer.)'; end if;
+  if v_bitter >= 3 then v_say := v_say || ' (Slow and bitter usually means: grind coarser.)'; end if;
+  if v_tamp > 30 then v_say := v_say || ' Also, you tamped so hard the counter creaked.'; end if;
+  if v_ok then v_perf := v_perf + 1; end if;
+
+  v_res := jsonb_build_object('grind', v_grind, 'dose', v_dose, 'tamp', v_tamp, 'pressure', v_p, 'seconds', v_t,
+    'yieldG', v_yield, 'taste', v_taste, 'verdict', v_say, 'perfect', v_ok);
+  perform game.record_attempt(p_player, p_stage, 'grind ' || v_grind || ' · ' || v_p || ' bar · ' || v_t || 's', v_ok,
+    jsonb_build_object('taste', v_taste));
+  perform game.set_progress_state(p_player, p_stage, st || jsonb_build_object(
+    'beans', v_beans - v_dose, 'water', v_water - 120, 'pulled', coalesce((st ->> 'pulled')::int, 0) + 1,
+    'perfect', v_perf, 'last', v_res, 'sourRun', v_sour, 'bitterRun', v_bitter));
+  return jsonb_build_object('solved', v_perf >= greatest(1, coalesce((s.public_config ->> 'shots')::int, 1)),
+    'shot', v_res, 'beans', v_beans - v_dose, 'water', v_water - 120, 'perfect', v_perf);
+end $$;
+
+create or replace function game.live_espresso(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('target', (st ->> 'target')::int, 'pulled', coalesce((st ->> 'pulled')::int, 0),
+                            'perfect', coalesce((st ->> 'perfect')::int, 0))
+  from game.progress_state(p_player, p_stage) st
+$$;
+
+-- ===========================================================================
 -- src/stages/geo/server.sql
 -- ===========================================================================
 
@@ -3271,6 +4188,112 @@ language sql stable as $$
 $$;
 
 -- ===========================================================================
+-- src/stages/hotspot/server.sql
+-- ===========================================================================
+
+-- Stage type: hotspot ----------------------------------------------------------------
+-- Tap the hidden thing in each picture. Each picture's answer is a run-length
+-- encoded grid (src/stages/hotspot/mask.ts) kept in secret_config. A tap
+-- counts if it lands on, or right next to, a shaded cell (fat fingers).
+--
+-- public_config: { body, target, images: [{ id, image, prompt }] }
+-- secret_config: { masks: { id: { w, h, rle } }, attemptsPerMinute }
+-- state: { found: [ids] }
+
+-- Is cell (cx, cy) shaded in this mask?
+create or replace function game.hotspot_cell(p_mask jsonb, p_cx int, p_cy int) returns boolean
+language plpgsql immutable as $$
+declare
+  w     int := coalesce((p_mask ->> 'w')::int, 200);
+  h     int := coalesce((p_mask ->> 'h')::int, 1);
+  idx   bigint;
+  pos   bigint := 0;
+  on_   boolean := false;
+  n     bigint;
+begin
+  if p_cx < 0 or p_cy < 0 or p_cx >= w or p_cy >= h then return false; end if;
+  idx := p_cy::bigint * w + p_cx;
+  for n in select x::bigint from unnest(string_to_array(coalesce(p_mask ->> 'rle', ''), ',')) x where x ~ '^[0-9]+$' loop
+    if idx < pos + n then return on_; end if;
+    pos := pos + n;
+    on_ := not on_;
+  end loop;
+  return false;
+end $$;
+
+-- A tap at (x, y) in 0–1 image coordinates: on target, or one cell away.
+create or replace function game.hotspot_hit(p_mask jsonb, p_x float8, p_y float8) returns boolean
+language plpgsql immutable as $$
+declare
+  w  int := coalesce((p_mask ->> 'w')::int, 200);
+  h  int := coalesce((p_mask ->> 'h')::int, 1);
+  cx int := floor(p_x * w)::int;
+  cy int := floor(p_y * h)::int;
+  dx int;
+  dy int;
+begin
+  if p_mask is null then return false; end if;
+  for dx in -1 .. 1 loop
+    for dy in -1 .. 1 loop
+      if game.hotspot_cell(p_mask, cx + dx, cy + dy) then return true; end if;
+    end loop;
+  end loop;
+  return false;
+end $$;
+
+create or replace function game.view_hotspot(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object(
+    'body', game.render_tokens(coalesce(s.public_config ->> 'body', ''), p_player, s.id),
+    'target', coalesce(nullif(s.public_config ->> 'target', ''), 'it'),
+    'images', (select coalesce(jsonb_agg(im || jsonb_build_object('found', coalesce(st -> 'found', '[]'::jsonb) ? (im ->> 'id')) order by o), '[]'::jsonb)
+               from jsonb_array_elements(coalesce(s.public_config -> 'images', '[]'::jsonb)) with ordinality as x(im, o)))
+  from game.stages s, game.progress_state(p_player, p_stage) st
+  where s.id = p_stage
+$$;
+
+create or replace function game.act_hotspot(p_stage uuid, p_player uuid, p_action text, p_payload jsonb) returns jsonb
+language plpgsql as $$
+declare
+  s       game.stages;
+  st      jsonb := game.progress_state(p_player, p_stage);
+  v_id    text := p_payload ->> 'id';
+  v_x     float8 := (p_payload ->> 'x')::float8;
+  v_y     float8 := (p_payload ->> 'y')::float8;
+  v_found jsonb := coalesce(st -> 'found', '[]'::jsonb);
+  v_wait  int;
+  v_hit   boolean;
+  v_total int;
+begin
+  if p_action <> 'tap' then return jsonb_build_object('ok', false, 'error', 'unsupported'); end if;
+  select * into s from game.stages where id = p_stage;
+  if v_id is null or v_x is null or v_y is null or v_x < 0 or v_x > 1 or v_y < 0 or v_y > 1
+     or not exists (select 1 from jsonb_array_elements(coalesce(s.public_config -> 'images', '[]'::jsonb)) im where im ->> 'id' = v_id) then
+    return jsonb_build_object('ok', false, 'error', 'bad_tap');
+  end if;
+  if v_found ? v_id then return jsonb_build_object('solved', false, 'hit', true, 'already', true); end if;
+
+  v_wait := game.attempt_wait(p_player, p_stage, game.attempt_limit(p_stage));
+  if v_wait > 0 then return jsonb_build_object('ok', false, 'error', 'rate_limited', 'retryAfter', v_wait); end if;
+
+  v_hit := game.hotspot_hit(s.secret_config -> 'masks' -> v_id, v_x, v_y);
+  perform game.record_attempt(p_player, p_stage, v_id || ' @ ' || round(v_x::numeric, 3) || ',' || round(v_y::numeric, 3), v_hit);
+  if not v_hit then return jsonb_build_object('solved', false, 'hit', false); end if;
+
+  v_found := v_found || to_jsonb(v_id);
+  perform game.set_progress_state(p_player, p_stage, st || jsonb_build_object('found', v_found));
+  select jsonb_array_length(coalesce(s.public_config -> 'images', '[]'::jsonb)) into v_total;
+  return jsonb_build_object('solved', jsonb_array_length(v_found) >= v_total, 'hit', true, 'found', jsonb_array_length(v_found));
+end $$;
+
+create or replace function game.live_hotspot(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('found', jsonb_array_length(coalesce(st -> 'found', '[]'::jsonb)),
+    'total', (select jsonb_array_length(coalesce(public_config -> 'images', '[]'::jsonb)) from game.stages where id = p_stage))
+  from game.progress_state(p_player, p_stage) st
+$$;
+
+-- ===========================================================================
 -- src/stages/interstitial/server.sql
 -- ===========================================================================
 
@@ -3293,6 +4316,353 @@ language sql as $$
   select case when p_action = 'continue'
     then jsonb_build_object('solved', true)
     else jsonb_build_object('ok', false, 'error', 'unsupported') end
+$$;
+
+-- ===========================================================================
+-- src/stages/lineup/server.sql
+-- ===========================================================================
+
+-- Stage type: lineup -------------------------------------------------------------------
+-- Spot the one who's scratching. Each lineup is a fresh seed and culprit;
+-- a right accusation extends your streak, a wrong one resets it.
+--
+-- public_config: { body, prompt, rounds, size, people: [{ name, look }] }
+-- member state:  { streak, best, lineup: { seed, culprit } }
+
+create or replace function game.view_lineup(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object(
+    'body', game.render_tokens(coalesce(s.public_config ->> 'body', ''), p_player, s.id),
+    'prompt', game.render_tokens(coalesce(s.public_config ->> 'prompt', ''), p_player, s.id),
+    'rounds', greatest(1, coalesce((s.public_config ->> 'rounds')::int, 5)),
+    'size', greatest(3, least(12, coalesce((s.public_config ->> 'size')::int, 7))),
+    'people', coalesce(s.public_config -> 'people', '[]'::jsonb),
+    'streak', coalesce((ms ->> 'streak')::int, 0),
+    'lineup', ms -> 'lineup')
+  from game.stages s, game.member_state(p_player, p_stage) ms
+  where s.id = p_stage
+$$;
+
+create or replace function game.act_lineup(p_stage uuid, p_player uuid, p_action text, p_payload jsonb) returns jsonb
+language plpgsql as $$
+declare
+  s        game.stages;
+  ms       jsonb := game.member_state(p_player, p_stage);
+  v_size   int;
+  v_rounds int;
+  v_new    jsonb;
+  v_streak int := coalesce((ms ->> 'streak')::int, 0);
+  v_right  boolean;
+begin
+  select * into s from game.stages where id = p_stage;
+  v_size := greatest(3, least(12, coalesce((s.public_config ->> 'size')::int, 7)));
+  v_rounds := greatest(1, coalesce((s.public_config ->> 'rounds')::int, 5));
+  v_new := jsonb_build_object('seed', game.rand_seed(), 'culprit', floor(random() * v_size)::int);
+
+  if p_action = 'start' then
+    if jsonb_typeof(ms -> 'lineup') = 'object' then return jsonb_build_object('solved', false, 'lineup', ms -> 'lineup', 'streak', v_streak); end if;
+    perform game.set_member_state(p_player, p_stage, ms || jsonb_build_object('lineup', v_new));
+    return jsonb_build_object('solved', false, 'lineup', v_new, 'streak', v_streak);
+  end if;
+  if p_action <> 'accuse' then return jsonb_build_object('ok', false, 'error', 'unsupported'); end if;
+  if coalesce(jsonb_typeof(ms -> 'lineup'), 'null') <> 'object' then return jsonb_build_object('ok', false, 'error', 'no_lineup'); end if;
+
+  v_right := coalesce((p_payload ->> 'index')::int = (ms -> 'lineup' ->> 'culprit')::int, false);
+  v_streak := case when v_right then v_streak + 1 else 0 end;
+  perform game.record_attempt(p_player, p_stage, 'suspect ' || coalesce(p_payload ->> 'index', '?'), v_right, jsonb_build_object('streak', v_streak));
+  perform game.set_member_state(p_player, p_stage, ms || jsonb_build_object('lineup', v_new, 'streak', v_streak,
+    'best', greatest(v_streak, coalesce((ms ->> 'best')::int, 0))));
+  return jsonb_build_object('solved', v_streak >= v_rounds, 'right', v_right, 'was', (ms -> 'lineup' ->> 'culprit')::int,
+    'streak', v_streak, 'lineup', v_new);
+end $$;
+
+create or replace function game.live_lineup(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('best', coalesce(max((v ->> 'best')::int), 0))
+  from jsonb_each(coalesce(game.progress_state(p_player, p_stage) -> 'members', '{}'::jsonb)) as m(k, v)
+$$;
+
+-- ===========================================================================
+-- src/stages/match/server.sql
+-- ===========================================================================
+
+-- Stage type: match -------------------------------------------------------------
+-- Pair each left card with a right card. The pairs live in secret_config.
+-- Right-hand cards are shuffled per team so their order gives nothing away.
+--
+-- public_config: { body, leftTitle, rightTitle, left: [card], right: [card], feedback, pairWord }
+-- secret_config: { pairs: { leftId: rightId }, attemptsPerMinute }
+-- state: { best, tries }
+
+create or replace function game.view_match(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select (s.public_config - 'body' - 'right') || jsonb_build_object(
+    'body', game.render_tokens(coalesce(s.public_config ->> 'body', ''), p_player, s.id),
+    'right', (select coalesce(jsonb_agg(c order by md5(s.id::text || game.team_of(p_player)::text || (c ->> 'id'))), '[]'::jsonb)
+              from jsonb_array_elements(coalesce(s.public_config -> 'right', '[]'::jsonb)) c),
+    'best', coalesce((st ->> 'best')::int, 0),
+    'tries', coalesce((st ->> 'tries')::int, 0))
+  from game.stages s, game.progress_state(p_player, p_stage) st
+  where s.id = p_stage
+$$;
+
+create or replace function game.act_match(p_stage uuid, p_player uuid, p_action text, p_payload jsonb) returns jsonb
+language plpgsql as $$
+declare
+  s       game.stages;
+  st      jsonb := game.progress_state(p_player, p_stage);
+  v_wait  int;
+  v_given jsonb := coalesce(p_payload -> 'pairs', '{}'::jsonb);
+  v_n     int := 0;
+  v_right int := 0;
+  v_marks jsonb := '{}'::jsonb;
+  r       record;
+  v_ok    boolean;
+begin
+  if p_action <> 'submit' then return jsonb_build_object('ok', false, 'error', 'unsupported'); end if;
+  if coalesce(jsonb_typeof(v_given), 'null') <> 'object' then return jsonb_build_object('ok', false, 'error', 'bad_pairs'); end if;
+  select * into s from game.stages where id = p_stage;
+  v_wait := game.attempt_wait(p_player, p_stage, game.attempt_limit(p_stage));
+  if v_wait > 0 then return jsonb_build_object('ok', false, 'error', 'rate_limited', 'retryAfter', v_wait); end if;
+
+  for r in select key, value #>> '{}' as want from jsonb_each(coalesce(s.secret_config -> 'pairs', '{}'::jsonb)) loop
+    v_n := v_n + 1;
+    if (v_given ->> r.key) = r.want then
+      v_right := v_right + 1;
+      v_marks := v_marks || jsonb_build_object(r.key, true);
+    else
+      v_marks := v_marks || jsonb_build_object(r.key, false);
+    end if;
+  end loop;
+  if v_n = 0 then return jsonb_build_object('ok', false, 'error', 'empty'); end if;
+  v_ok := v_right = v_n;
+
+  perform game.record_attempt(p_player, p_stage, v_right || ' / ' || v_n, v_ok);
+  perform game.set_progress_state(p_player, p_stage, st || jsonb_build_object(
+    'best', greatest(v_right, coalesce((st ->> 'best')::int, 0)),
+    'tries', coalesce((st ->> 'tries')::int, 0) + 1));
+  return jsonb_build_object('solved', v_ok, 'right', v_right, 'total', v_n,
+    'marks', case when s.public_config ->> 'feedback' = 'pairs' then v_marks end);
+end $$;
+
+create or replace function game.live_match(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('best', coalesce((st ->> 'best')::int, 0), 'tries', coalesce((st ->> 'tries')::int, 0),
+    'total', (select count(*) from game.stages s, jsonb_object_keys(coalesce(s.secret_config -> 'pairs', '{}'::jsonb)) k where s.id = p_stage))
+  from game.progress_state(p_player, p_stage) st
+$$;
+
+-- ===========================================================================
+-- src/stages/order/server.sql
+-- ===========================================================================
+
+-- Stage type: order -------------------------------------------------------------
+-- Put shuffled items back in the right order. The right order lives only in
+-- secret_config.order; players get the items shuffled (per team, stable
+-- between visits) and learn only how close they got.
+--
+-- public_config: { body, items: [{ id, label, sub, image }], link, feedback, topLabel, bottomLabel }
+-- secret_config: { order: [ids], attemptsPerMinute }
+-- state: { best, tries }
+
+create or replace function game.view_order(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object(
+    'body', game.render_tokens(coalesce(s.public_config ->> 'body', ''), p_player, s.id),
+    -- Stable shuffle per team: same order on every visit and every phone.
+    'items', (select coalesce(jsonb_agg(it order by md5(s.id::text || game.team_of(p_player)::text || (it ->> 'id'))), '[]'::jsonb)
+              from jsonb_array_elements(coalesce(s.public_config -> 'items', '[]'::jsonb)) it),
+    'link', s.public_config -> 'link',
+    'feedback', coalesce(s.public_config ->> 'feedback', 'count'),
+    'topLabel', coalesce(nullif(s.public_config ->> 'topLabel', ''), 'First'),
+    'bottomLabel', coalesce(nullif(s.public_config ->> 'bottomLabel', ''), 'Last'),
+    'best', coalesce((st ->> 'best')::int, 0),
+    'tries', coalesce((st ->> 'tries')::int, 0))
+  from game.stages s, game.progress_state(p_player, p_stage) st
+  where s.id = p_stage
+$$;
+
+create or replace function game.act_order(p_stage uuid, p_player uuid, p_action text, p_payload jsonb) returns jsonb
+language plpgsql as $$
+declare
+  s        game.stages;
+  st       jsonb := game.progress_state(p_player, p_stage);
+  v_wait   int;
+  v_want   jsonb;
+  v_given  jsonb := coalesce(p_payload -> 'order', '[]'::jsonb);
+  v_n      int;
+  v_right  int := 0;
+  v_marks  jsonb := '[]'::jsonb;
+  v_ok     boolean;
+  i        int;
+begin
+  if p_action <> 'submit' then return jsonb_build_object('ok', false, 'error', 'unsupported'); end if;
+  select * into s from game.stages where id = p_stage;
+  v_want := coalesce(s.secret_config -> 'order', '[]'::jsonb);
+  v_n := jsonb_array_length(v_want);
+  if v_n = 0 or coalesce(jsonb_typeof(v_given), 'null') <> 'array' then return jsonb_build_object('ok', false, 'error', 'bad_order'); end if;
+  if jsonb_array_length(v_given) <> v_n then return jsonb_build_object('ok', false, 'error', 'bad_order'); end if;
+
+  v_wait := game.attempt_wait(p_player, p_stage, game.attempt_limit(p_stage));
+  if v_wait > 0 then return jsonb_build_object('ok', false, 'error', 'rate_limited', 'retryAfter', v_wait); end if;
+
+  for i in 0 .. v_n - 1 loop
+    if (v_given ->> i) = (v_want ->> i) then
+      v_right := v_right + 1;
+      v_marks := v_marks || 'true'::jsonb;
+    else
+      v_marks := v_marks || 'false'::jsonb;
+    end if;
+  end loop;
+  v_ok := v_right = v_n;
+
+  perform game.record_attempt(p_player, p_stage, v_right || ' / ' || v_n, v_ok);
+  perform game.set_progress_state(p_player, p_stage, st || jsonb_build_object(
+    'best', greatest(v_right, coalesce((st ->> 'best')::int, 0)),
+    'tries', coalesce((st ->> 'tries')::int, 0) + 1));
+
+  return jsonb_build_object('solved', v_ok, 'right', v_right, 'total', v_n,
+    'marks', case when s.public_config ->> 'feedback' = 'positions' then v_marks end,
+    'count', case when coalesce(s.public_config ->> 'feedback', 'count') in ('count', 'positions') then v_right end);
+end $$;
+
+create or replace function game.live_order(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('best', coalesce((st ->> 'best')::int, 0), 'tries', coalesce((st ->> 'tries')::int, 0),
+    'total', (select jsonb_array_length(coalesce(secret_config -> 'order', '[]'::jsonb)) from game.stages where id = p_stage))
+  from game.progress_state(p_player, p_stage) st
+$$;
+
+-- ===========================================================================
+-- src/stages/overunder/server.sql
+-- ===========================================================================
+
+-- Stage type: overunder -----------------------------------------------------------
+-- A streak game against a list of numbers (out of the box: ingredient counts).
+-- Questions are drawn here; the numbers stay here until the guess is in. Each
+-- person keeps their own streak; the first to reach the target solves it.
+--
+-- public_config: { body, mode: 'line' | 'versus', streak, unit }
+-- secret_config: { items: [{ id, name, count, note, image }], margin }
+-- member state:  { streak, best, q: { a, b, line }, recent: [ids] }
+
+create or replace function game.ou_item(p_stage game.stages, p_id text) returns jsonb
+language sql immutable as $$
+  select it from jsonb_array_elements(coalesce(p_stage.secret_config -> 'items', '[]'::jsonb)) it where it ->> 'id' = p_id limit 1
+$$;
+
+-- What a question looks like to the player: names (and pictures), never numbers.
+create or replace function game.ou_question(p_stage game.stages, p_q jsonb) returns jsonb
+language sql immutable as $$
+  select case when p_q is null or coalesce(jsonb_typeof(p_q), 'null') <> 'object' then null else jsonb_build_object(
+    'a', jsonb_build_object('name', game.ou_item(p_stage, p_q ->> 'a') ->> 'name', 'image', game.ou_item(p_stage, p_q ->> 'a') -> 'image'),
+    'b', case when p_q ? 'b' then jsonb_build_object('name', game.ou_item(p_stage, p_q ->> 'b') ->> 'name', 'image', game.ou_item(p_stage, p_q ->> 'b') -> 'image') end,
+    'line', p_q -> 'line') end
+$$;
+
+create or replace function game.view_overunder(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object(
+    'body', game.render_tokens(coalesce(s.public_config ->> 'body', ''), p_player, s.id),
+    'mode', coalesce(s.public_config ->> 'mode', 'line'),
+    'target', greatest(1, coalesce((s.public_config ->> 'streak')::int, 10)),
+    'unit', coalesce(nullif(s.public_config ->> 'unit', ''), 'ingredients'),
+    'streak', coalesce((ms ->> 'streak')::int, 0),
+    'best', coalesce((ms ->> 'best')::int, 0),
+    'question', game.ou_question(s, ms -> 'q'))
+  from game.stages s, game.member_state(p_player, p_stage) ms
+  where s.id = p_stage
+$$;
+
+create or replace function game.act_overunder(p_stage uuid, p_player uuid, p_action text, p_payload jsonb) returns jsonb
+language plpgsql as $$
+declare
+  s        game.stages;
+  ms       jsonb := game.member_state(p_player, p_stage);
+  v_mode   text;
+  v_margin numeric;
+  v_recent jsonb := coalesce(ms -> 'recent', '[]'::jsonb);
+  v_a      jsonb;
+  v_b      jsonb;
+  v_q      jsonb;
+  v_line   numeric;
+  v_off    numeric;
+  v_pick   text := p_payload ->> 'pick';
+  v_right  boolean;
+  v_streak int := coalesce((ms ->> 'streak')::int, 0);
+  v_target int;
+  v_reveal jsonb;
+begin
+  select * into s from game.stages where id = p_stage;
+  v_mode := coalesce(s.public_config ->> 'mode', 'line');
+  v_margin := greatest(1, coalesce((s.secret_config ->> 'margin')::numeric, 2));
+  v_target := greatest(1, coalesce((s.public_config ->> 'streak')::int, 10));
+
+  if p_action = 'next' then
+    -- An unanswered question stays put: no re-rolling a hard one.
+    if jsonb_typeof(ms -> 'q') = 'object' then
+      return jsonb_build_object('solved', false, 'question', game.ou_question(s, ms -> 'q'));
+    end if;
+    select it into v_a from jsonb_array_elements(coalesce(s.secret_config -> 'items', '[]'::jsonb)) it
+    where not v_recent ? (it ->> 'id') order by random() limit 1;
+    if v_a is null then
+      select it into v_a from jsonb_array_elements(coalesce(s.secret_config -> 'items', '[]'::jsonb)) it order by random() limit 1;
+    end if;
+    if v_a is null then return jsonb_build_object('ok', false, 'error', 'empty'); end if;
+
+    if v_mode = 'versus' then
+      -- Far enough apart for both items' own margins too.
+      select it into v_b from jsonb_array_elements(s.secret_config -> 'items') it
+      where it ->> 'id' <> v_a ->> 'id'
+        and abs((it ->> 'count')::numeric - (v_a ->> 'count')::numeric)
+            >= greatest(v_margin, coalesce((it ->> 'margin')::numeric, 0), coalesce((v_a ->> 'margin')::numeric, 0))
+      order by (v_recent ? (it ->> 'id')), random() limit 1;
+      if v_b is null then return jsonb_build_object('ok', false, 'error', 'empty'); end if;
+      v_q := jsonb_build_object('a', v_a ->> 'id', 'b', v_b ->> 'id');
+    else
+      -- The line sits at least `margin` away, always on a half so there are no pushes.
+      v_off := greatest(v_margin, coalesce((v_a ->> 'margin')::numeric, 0)) - 0.5 + floor(random() * 3);
+      v_line := (v_a ->> 'count')::numeric + case when random() < 0.5 then -v_off else v_off end;
+      if v_line < 0.5 then v_line := (v_a ->> 'count')::numeric + v_off; end if;
+      v_q := jsonb_build_object('a', v_a ->> 'id', 'line', v_line);
+    end if;
+    v_recent := (select coalesce(jsonb_agg(x), '[]'::jsonb) from (
+                  select x from jsonb_array_elements(v_recent || to_jsonb(v_a ->> 'id')) with ordinality as t(x, o)
+                  order by o desc limit 14) r);
+    perform game.set_member_state(p_player, p_stage, ms || jsonb_build_object('q', v_q, 'recent', v_recent));
+    return jsonb_build_object('solved', false, 'question', game.ou_question(s, v_q));
+  end if;
+
+  if p_action <> 'guess' then return jsonb_build_object('ok', false, 'error', 'unsupported'); end if;
+  v_q := ms -> 'q';
+  if coalesce(jsonb_typeof(v_q), 'null') <> 'object' then return jsonb_build_object('ok', false, 'error', 'no_question'); end if;
+  v_a := game.ou_item(s, v_q ->> 'a');
+  if v_q ? 'b' then
+    v_b := game.ou_item(s, v_q ->> 'b');
+    v_right := case v_pick when 'a' then (v_a ->> 'count')::numeric > (v_b ->> 'count')::numeric
+                           when 'b' then (v_b ->> 'count')::numeric > (v_a ->> 'count')::numeric else false end;
+    v_reveal := jsonb_build_object('a', jsonb_build_object('name', v_a ->> 'name', 'count', (v_a ->> 'count')::numeric, 'note', coalesce(v_a ->> 'note', '')),
+                                   'b', jsonb_build_object('name', v_b ->> 'name', 'count', (v_b ->> 'count')::numeric, 'note', coalesce(v_b ->> 'note', '')));
+  else
+    v_right := case v_pick when 'over' then (v_a ->> 'count')::numeric > (v_q ->> 'line')::numeric
+                           when 'under' then (v_a ->> 'count')::numeric < (v_q ->> 'line')::numeric else false end;
+    v_reveal := jsonb_build_object('a', jsonb_build_object('name', v_a ->> 'name', 'count', (v_a ->> 'count')::numeric, 'note', coalesce(v_a ->> 'note', '')),
+                                   'line', (v_q ->> 'line')::numeric);
+  end if;
+  v_right := coalesce(v_right, false);
+  v_streak := case when v_right then v_streak + 1 else 0 end;
+
+  perform game.record_attempt(p_player, p_stage, coalesce(v_a ->> 'name', '?') || ' · ' || coalesce(v_pick, '?'), v_right,
+    jsonb_build_object('streak', v_streak));
+  perform game.set_member_state(p_player, p_stage, (ms - 'q') || jsonb_build_object(
+    'streak', v_streak, 'best', greatest(v_streak, coalesce((ms ->> 'best')::int, 0))));
+  return jsonb_build_object('solved', v_streak >= v_target, 'right', v_right, 'streak', v_streak, 'reveal', v_reveal);
+end $$;
+
+create or replace function game.live_overunder(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('best', coalesce(max((v ->> 'best')::int), 0))
+  from jsonb_each(coalesce(game.progress_state(p_player, p_stage) -> 'members', '{}'::jsonb)) as m(k, v)
 $$;
 
 -- ===========================================================================
@@ -3534,6 +4904,7 @@ language sql stable as $$
                   from jsonb_array_elements(coalesce(s.public_config -> 'questions', '[]'::jsonb)) with ordinality as x(q, o)),
     'passMark', game.quiz_pass_mark(s.public_config),
     'feedback', case when s.public_config ->> 'feedback' = 'questions' then 'questions' else 'score' end,
+    'document', case when jsonb_typeof(s.public_config -> 'document') = 'object' then s.public_config -> 'document' end,
     'best', coalesce((st ->> 'best')::int, 0),
     'tries', coalesce((st ->> 'tries')::int, 0))
   from game.stages s, game.progress_state(p_player, p_stage) st
@@ -3597,6 +4968,79 @@ end $$;
 create or replace function game.live_quiz(p_stage uuid, p_player uuid) returns jsonb
 language sql stable as $$
   select jsonb_build_object('best', coalesce((st ->> 'best')::int, 0), 'tries', coalesce((st ->> 'tries')::int, 0))
+  from game.progress_state(p_player, p_stage) st
+$$;
+
+-- ===========================================================================
+-- src/stages/rocks/server.sql
+-- ===========================================================================
+
+-- Stage type: rocks ------------------------------------------------------------------
+-- Unload every rock from a truck, then dispatch it. The pile is drawn from a
+-- per-team seed; the server only counts. Batches are capped by time (4 rocks
+-- a second per person) so the count can't be faked in one request.
+--
+-- public_config: { body, count, minSize, maxSize, truckColor, doneText }
+-- state: { seed, unloaded, members: { <player>: { at } } }
+
+create or replace function game.view_rocks(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select (s.public_config - 'body') || jsonb_build_object(
+    'body', game.render_tokens(coalesce(s.public_config ->> 'body', ''), p_player, s.id),
+    'count', greatest(1, least(400, coalesce((s.public_config ->> 'count')::int, 80))),
+    'seed', (st ->> 'seed')::bigint,
+    'unloaded', coalesce((st ->> 'unloaded')::int, 0))
+  from game.stages s, game.progress_state(p_player, p_stage) st
+  where s.id = p_stage
+$$;
+
+create or replace function game.act_rocks(p_stage uuid, p_player uuid, p_action text, p_payload jsonb) returns jsonb
+language plpgsql as $$
+declare
+  s        game.stages;
+  st       jsonb := game.progress_state(p_player, p_stage);
+  ms       jsonb;
+  v_count  int;
+  v_done   int := coalesce((st ->> 'unloaded')::int, 0);
+  v_n      int := greatest(0, coalesce((p_payload ->> 'n')::int, 0));
+  v_last   float8;
+  v_now    float8 := game.epoch();
+  v_allow  int;
+begin
+  select * into s from game.stages where id = p_stage;
+  v_count := greatest(1, least(400, coalesce((s.public_config ->> 'count')::int, 80)));
+
+  if p_action = 'start' then
+    if st ->> 'seed' is null then
+      st := st || jsonb_build_object('seed', game.rand_seed(), 'unloaded', 0);
+      perform game.set_progress_state(p_player, p_stage, st);
+    end if;
+    return jsonb_build_object('solved', false, 'seed', (st ->> 'seed')::bigint, 'unloaded', coalesce((st ->> 'unloaded')::int, 0));
+  end if;
+
+  if p_action = 'unload' then
+    ms := game.member_state(p_player, p_stage);
+    v_last := coalesce((ms ->> 'at')::float8, v_now - 5);
+    v_allow := least(v_n, 2 + floor((v_now - v_last) * 4)::int, v_count - v_done);
+    v_done := v_done + greatest(0, v_allow);
+    perform game.set_progress_state(p_player, p_stage, st || jsonb_build_object('unloaded', v_done));
+    perform game.set_member_state(p_player, p_stage, ms || jsonb_build_object('at', v_now));
+    -- `accepted` < n means "too fast": the client keeps the rest and sends them again.
+    return jsonb_build_object('solved', false, 'unloaded', v_done, 'count', v_count, 'accepted', greatest(0, v_allow));
+  end if;
+
+  if p_action = 'dispatch' then
+    if v_done < v_count then return jsonb_build_object('solved', false, 'unloaded', v_done, 'count', v_count, 'error', 'not_empty'); end if;
+    perform game.log_event(p_player, p_stage, 'rocks_dispatched', jsonb_build_object('count', v_count));
+    return jsonb_build_object('solved', true, 'unloaded', v_done);
+  end if;
+  return jsonb_build_object('ok', false, 'error', 'unsupported');
+end $$;
+
+create or replace function game.live_rocks(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('unloaded', coalesce((st ->> 'unloaded')::int, 0),
+    'count', (select coalesce((public_config ->> 'count')::int, 80) from game.stages where id = p_stage))
   from game.progress_state(p_player, p_stage) st
 $$;
 
@@ -3952,6 +5396,130 @@ language sql stable as $$
 $$;
 
 -- ===========================================================================
+-- src/stages/seatfinder/server.sql
+-- ===========================================================================
+
+-- Stage type: seatfinder -------------------------------------------------------------
+-- Timed levels: grab `need` free seats before time's up. Seat timetables come
+-- from a seed issued here at the start of each try; game.seat_free mirrors
+-- src/stages/seatfinder/sim.ts exactly, so each claimed seat is re-checked.
+--
+-- public_config: { body, party, levels: [{ name, scene, seats, need, seconds, chaos, oddSpots }] }
+-- member state:  { level, run: { seed, level, startedAt } }
+
+create or replace function game.seat_free(p_seed bigint, p_i int, p_t bigint, p_chaos int) returns boolean
+language plpgsql immutable as $$
+declare
+  v_chaos int := greatest(1, least(5, coalesce(p_chaos, 1)));
+  t       bigint := -floor(game.click_rand(p_seed, p_i, 0) * 6000)::bigint;
+  k       int := 1;
+  occ     boolean := true;
+  d       bigint;
+begin
+  loop
+    if occ then d := 2600 + floor(game.click_rand(p_seed, p_i, k) * (7000 - v_chaos * 900))::bigint;
+    else        d := 650 + floor(game.click_rand(p_seed, p_i, k) * (2600 - v_chaos * 380))::bigint;
+    end if;
+    if p_t < t + d then return not occ; end if;
+    t := t + d;
+    occ := not occ;
+    k := k + 1;
+    if k > 400 then return false; end if;
+  end loop;
+end $$;
+
+create or replace function game.view_seatfinder(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object(
+    'body', game.render_tokens(coalesce(s.public_config ->> 'body', ''), p_player, s.id),
+    'levels', coalesce(s.public_config -> 'levels', '[]'::jsonb),
+    'party', coalesce(nullif(s.public_config ->> 'party', ''), 'your party'),
+    'level', coalesce((ms ->> 'level')::int, 0),
+    'run', case when jsonb_typeof(ms -> 'run') = 'object' then jsonb_build_object('seed', (ms -> 'run' ->> 'seed')::bigint, 'level', (ms -> 'run' ->> 'level')::int) end)
+  from game.stages s, game.member_state(p_player, p_stage) ms
+  where s.id = p_stage
+$$;
+
+create or replace function game.act_seatfinder(p_stage uuid, p_player uuid, p_action text, p_payload jsonb) returns jsonb
+language plpgsql as $$
+declare
+  s        game.stages;
+  ms       jsonb := game.member_state(p_player, p_stage);
+  v_level  int := coalesce((ms ->> 'level')::int, 0);
+  v_n      int;
+  v_lv     jsonb;
+  v_run    jsonb := ms -> 'run';
+  v_seed   bigint;
+  v_claims jsonb := coalesce(p_payload -> 'claims', '[]'::jsonb);
+  c        jsonb;
+  v_i      int;
+  v_t      bigint;
+  v_last   bigint := -1;
+  v_seen   int[] := '{}';
+  v_seats  int;
+  v_odd    int;
+  v_need   int;
+  v_limit  bigint;
+  v_wall   float8;
+  v_bad    text;
+begin
+  select * into s from game.stages where id = p_stage;
+  v_n := jsonb_array_length(coalesce(s.public_config -> 'levels', '[]'::jsonb));
+  if v_n = 0 then return jsonb_build_object('ok', false, 'error', 'empty'); end if;
+  v_level := least(v_level, v_n - 1);
+  v_lv := s.public_config -> 'levels' -> v_level;
+
+  if p_action = 'start' then
+    v_seed := game.rand_seed();
+    perform game.set_member_state(p_player, p_stage, ms || jsonb_build_object(
+      'level', v_level, 'run', jsonb_build_object('seed', v_seed, 'level', v_level, 'startedAt', game.epoch())));
+    return jsonb_build_object('solved', false, 'seed', v_seed, 'level', v_level);
+  end if;
+
+  if p_action <> 'finish' then return jsonb_build_object('ok', false, 'error', 'unsupported'); end if;
+  if coalesce(jsonb_typeof(v_run), 'null') <> 'object' or (v_run ->> 'level')::int <> v_level then return jsonb_build_object('ok', false, 'error', 'no_run'); end if;
+  v_seed := (v_run ->> 'seed')::bigint;
+  v_seats := greatest(1, coalesce((v_lv ->> 'seats')::int, 10));
+  v_odd := greatest(0, coalesce((v_lv ->> 'oddSpots')::int, 0));
+  v_need := greatest(1, coalesce((v_lv ->> 'need')::int, 2));
+  v_limit := greatest(5, coalesce((v_lv ->> 'seconds')::int, 45)) * 1000;
+  v_wall := (game.epoch() - (v_run ->> 'startedAt')::float8) * 1000;
+
+  if coalesce(jsonb_typeof(v_claims), 'null') <> 'array' then v_bad := 'bad_claims';
+  elsif jsonb_array_length(v_claims) > 64 then v_bad := 'bad_claims'; end if;
+  if v_bad is null then
+    for c in select * from jsonb_array_elements(v_claims) loop
+      v_i := (c ->> 'i')::int;
+      v_t := round((c ->> 't')::numeric)::bigint;
+      if v_i is null or v_t is null or v_i < 0 or v_i >= v_seats + v_odd then v_bad := 'bad_seat'; exit; end if;
+      if v_i = any(v_seen) then v_bad := 'same_seat'; exit; end if;
+      if v_t < v_last or v_t > v_limit or v_t > v_wall + 3000 then v_bad := 'bad_time'; exit; end if;
+      if v_i < v_seats and not game.seat_free(v_seed, v_i, v_t, (v_lv ->> 'chaos')::int) then v_bad := 'taken'; exit; end if;
+      v_seen := v_seen || v_i;
+      v_last := v_t;
+    end loop;
+  end if;
+  if v_bad is null and coalesce(array_length(v_seen, 1), 0) < v_need then v_bad := 'not_enough'; end if;
+
+  perform game.log_event(p_player, p_stage, 'seatfinder_level', jsonb_build_object('level', v_level, 'seats', coalesce(array_length(v_seen, 1), 0),
+    'passed', v_bad is null, 'reason', v_bad));
+  if v_bad is not null then
+    perform game.set_member_state(p_player, p_stage, ms - 'run');
+    perform game.bump_attempts(p_player, p_stage, 1);
+    return jsonb_build_object('solved', false, 'passed', false, 'reason', v_bad, 'level', v_level);
+  end if;
+
+  perform game.set_member_state(p_player, p_stage, (ms - 'run') || jsonb_build_object('level', least(v_level + 1, v_n - 1)));
+  return jsonb_build_object('solved', v_level + 1 >= v_n, 'passed', true, 'level', least(v_level + 1, v_n - 1));
+end $$;
+
+create or replace function game.live_seatfinder(p_stage uuid, p_player uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('levels', coalesce(jsonb_object_agg(m.k, coalesce((m.v ->> 'level')::int, 0)), '{}'::jsonb))
+  from jsonb_each(coalesce(game.progress_state(p_player, p_stage) -> 'members', '{}'::jsonb)) as m(k, v)
+$$;
+
+-- ===========================================================================
 -- src/stages/sync/server.sql
 -- ===========================================================================
 
@@ -4235,14 +5803,15 @@ end $$;
 -- ===========================================================================
 
 -- ---------------------------------------------------------------------------
--- 90 · Storage for stage images
+-- 90 · Storage for stage images (and documents)
 -- Files are public-by-URL but stored under random UUID names that are only
 -- revealed to a player once they reach the stage that uses them. Nobody can
 -- list the bucket, and only the game master can upload or delete.
 -- ---------------------------------------------------------------------------
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('stage-media', 'stage-media', true, 15728640, array['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
+-- v3: PDFs too (rulebooks for the reading quiz), so the size cap is 50 MB.
+values ('stage-media', 'stage-media', true, 52428800, array['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'])
 on conflict (id) do update set public = true,
   file_size_limit = excluded.file_size_limit,
   allowed_mime_types = excluded.allowed_mime_types;

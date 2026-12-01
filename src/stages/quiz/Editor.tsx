@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { DEFAULT_ANSWER, type AnswerSpec } from '../../lib/answers';
 import { Button, CardSection, Field, IconButton, Input, NumberInput, Row, Segmented, Stack, Switch } from '../../ui';
-import { AttemptLimitField, ChipsInput, ImageListEditor } from '../shared/EditorKit';
+import { AttemptLimitField, ChipsInput, DocumentField, ImageListEditor } from '../shared/EditorKit';
 import type { EditorProps } from '../types';
 import { blankQuestion, blankTextKey, type QuizKey, type QuizKind, type QuizPublic, type QuizQuestion, type QuizSecret } from './index';
 import s from './quiz.module.css';
@@ -49,6 +49,10 @@ export default function QuizEditor({ value, onChange }: EditorProps<QuizPublic, 
             hint="Off: they only see their score (“8 / 12”) and have to work out which ones are wrong."
           />
         </Stack>
+      </CardSection>
+
+      <CardSection title="Reading material" description="Optional. A PDF they’ll need to answer the questions — say, a rulebook nobody wants to read.">
+        <DocumentField value={p.document} onChange={(document) => onChange({ ...value, public: { ...p, document } })} />
       </CardSection>
 
       <CardSection title={`Questions (${qs.length})`} actions={<Button size="sm" icon={<Plus />} onClick={add}>Add question</Button>}>

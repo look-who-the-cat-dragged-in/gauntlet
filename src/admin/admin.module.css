@@ -1335,3 +1335,126 @@
 .budgetWarning.info svg {
   color: var(--info);
 }
+
+/* ---------- v3 · Puzzles ---------- */
+.switcher {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 12px 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.switcher svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.switcher select {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+}
+.themePick {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 10px;
+}
+.themeOption {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur), box-shadow var(--dur);
+}
+.themeOption svg {
+  width: 22px;
+  height: 22px;
+}
+.themeOption span {
+  font-size: 12.5px;
+  color: var(--text-3);
+  line-height: 1.4;
+}
+.themeOn {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.puzzleGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 14px;
+}
+.puzzleCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.puzzleCurrent {
+  border-color: var(--accent-line);
+}
+.puzzleTop {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.puzzleIcon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius);
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+}
+.puzzleStats {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.puzzleStats span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.puzzleActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.puzzleGroupHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 0 10px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-2);
+}
+.puzzleGroupHead a {
+  color: inherit;
+}
+.placementLine {
+  font-size: 12px;
+  color: var(--text-3);
+}

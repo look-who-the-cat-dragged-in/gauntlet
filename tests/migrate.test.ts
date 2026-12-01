@@ -57,7 +57,7 @@ describe('v1 → v2 upgrade', () => {
     expect(dash.teams).toHaveLength(1);
     expect(dash.teams[0]).toMatchObject({ name: 'Wife', isTest: true });
     expect(dash.players[0]).toMatchObject({ username: 'wife', teamId: dash.teams[0].id });
-    expect(dash.settings.playMode).toBe('board');
+    expect(dash.campaign.playMode).toBe('board');
   });
 
   it('carries progress across to the team (who solved it, tries, events)', async () => {

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Copy, Ellipsis, Eye, NotebookPen, Trash2, Undo2 } from 'lucide-react';
+import { Copy, Ellipsis, Eye, MapPinned, NotebookPen, Trash2, Undo2 } from 'lucide-react';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { backend } from '../../lib/backend';
@@ -8,7 +8,11 @@ import { stageModule } from '../../stages/registry';
 import { Callout, MarkdownField } from '../../stages/shared/EditorKit';
 import type { StageConfig } from '../../stages/types';
 import { Badge, Button, CardSection, CenteredSpinner, ConfirmDialog, EmptyState, IconButton, Menu, Stack, Switch, TextArea, useToast } from '../../ui';
-import { adminApi, describeError, useDashboard, useGmMutation, useStage, type StageDetail } from '../api';
+import { themeModule } from '../../themes/registry';
+import type { Placement } from '../../themes/types';
+import { adminApi, describeError, useDashboard, useGmMutation, useStage, useStages, type StageDetail } from '../api';
+import { useCampaignId, useSetCampaignId } from '../campaign';
+import { sectionIndexOf } from '../sections';
 import { ActivityFeed, stageLink } from '../components/ActivityFeed';
 import { PageHeader, StageIcon } from '../components/bits';
 import { ScriptedCard, TeamPlayCard, TeamsPanel } from '../components/StageTeamPlay';
@@ -21,6 +25,8 @@ interface Draft {
   title: string;
   config: StageConfig;
   gmNotes: string;
+  /** Where it sits in the puzzle's theme (saved through admin_stage_meta). */
+  placement: Placement;
 }
 
 const toDraft = (d: StageDetail): Draft => ({
@@ -28,6 +34,7 @@ const toDraft = (d: StageDetail): Draft => ({
   title: d.title,
   config: { public: d.publicConfig ?? {}, secret: d.secretConfig ?? {} },
   gmNotes: d.gmNotes ?? '',
+  placement: d.placement ?? {},
 });
 
 export function StageEditor() {
@@ -41,6 +48,14 @@ export function StageEditor() {
   const [saved, setSaved] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const stages = useStages();
+  const currentCampaign = useCampaignId();
+  const setCampaign = useSetCampaignId();
+
+  // Opening a stage switches the control panel to its puzzle.
+  useEffect(() => {
+    if (q.data?.campaignId && currentCampaign !== q.data.campaignId) setCampaign(q.data.campaignId);
+  }, [q.data?.campaignId, currentCampaign, setCampaign]);
 
   useEffect(() => {
     if (q.data && saved?.id !== q.data.id) {
@@ -64,6 +79,9 @@ export function StageEditor() {
     setSaving(true);
     try {
       await adminApi.saveStage(draft.id, draft.title, draft.config.public, draft.config.secret, draft.gmNotes);
+      if (JSON.stringify(draft.placement) !== JSON.stringify(saved?.placement ?? {})) {
+        await adminApi.stageMeta(draft.id, { placement: draft.placement });
+      }
       setSaved(draft);
       await qc.invalidateQueries({ queryKey: ['gm'] });
       toast({ title: 'Saved', body: 'Players will see the change within about 15 seconds.', tone: 'success' });
@@ -74,7 +92,7 @@ export function StageEditor() {
     } finally {
       setSaving(false);
     }
-  }, [draft, saving, qc, toast]);
+  }, [draft, saved, saving, qc, toast]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -89,6 +107,7 @@ export function StageEditor() {
 
   const setEnabled = useGmMutation(adminApi.setEnabled, { success: (r) => (r.enabled ? 'Live — players can reach it now' : 'Switched to draft') });
   const duplicate = useGmMutation(adminApi.duplicate, { success: 'Duplicated as a draft' });
+  const copyTo = useGmMutation(adminApi.copyStageTo, { success: 'Copied as a draft' });
 
   if (q.error) {
     return (
@@ -109,6 +128,13 @@ export function StageEditor() {
   const { Editor } = mod;
   const issues = mod.issues?.(draft.config, stage.meta) ?? [];
   const setConfig = (config: StageConfig) => setDraft((d) => (d ? { ...d, config } : d));
+  // The puzzle (and its theme) this stage belongs to.
+  const campaign = dash.data?.campaigns.find((c) => c.id === stage.campaignId);
+  const theme = themeModule(campaign?.theme);
+  const themeConfig = { ...theme.defaultConfig(), ...(campaign?.themeConfig ?? {}) };
+  const { PlacementEditor } = theme;
+  const section = stages.data?.some((x) => x.id === stage.id) ? sectionIndexOf(stages.data, stage.id) : null;
+  const otherPuzzles = (dash.data?.campaigns ?? []).filter((c) => c.id !== stage.campaignId);
 
   const preview = async () => {
     if (dirty && !(await save())) return;
@@ -169,6 +195,11 @@ export function StageEditor() {
                   icon: <Copy />,
                   onSelect: () => duplicate.mutate([stage.id], { onSuccess: (r) => navigate(stageLink(r.id)) }),
                 },
+                ...otherPuzzles.map((c) => ({
+                  label: `Copy to “${c.name}”`,
+                  icon: <Copy />,
+                  onSelect: () => copyTo.mutate([stage.id, c.id]),
+                })),
                 { separator: true },
                 { label: 'Delete…', icon: <Trash2 />, danger: true, onSelect: () => setConfirmDelete(true) },
               ]}
@@ -199,8 +230,25 @@ export function StageEditor() {
             </CardSection>
           )}
           <Suspense fallback={<CenteredSpinner />}>
-            <Editor stageId={stage.id} value={draft.config} onChange={setConfig} meta={stage.meta} />
+            <Editor
+              stageId={stage.id}
+              value={draft.config}
+              onChange={setConfig}
+              meta={stage.meta}
+              campaign={campaign ? { id: campaign.id, name: campaign.name, theme: campaign.theme, themeConfig } : undefined}
+            />
           </Suspense>
+          {PlacementEditor && campaign && (
+            <CardSection
+              title={`In the ${theme.label.toLowerCase()}`}
+              icon={<MapPinned />}
+              description={`Where this challenge lives in “${campaign.name}”. Players see this, so keep answers out of it.`}
+            >
+              <Suspense fallback={<CenteredSpinner />}>
+                <PlacementEditor config={themeConfig} value={draft.placement} onChange={(placement) => setDraft({ ...draft, placement })} stageTitle={draft.title} section={section} />
+              </Suspense>
+            </CardSection>
+          )}
           <TeamPlayCard stage={stage} config={draft.config} />
           <ScriptedCard stage={stage} />
           <CardSection title="Private notes" icon={<NotebookPen />} description="Only you see these. Handy for the real answer’s backstory or ideas for hints.">

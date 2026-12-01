@@ -1,0 +1,99 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) 1.2fr;
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 640px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+.machine {
+  width: 100%;
+  max-width: 340px;
+  margin: 0 auto;
+  display: block;
+}
+.stream {
+  animation: espStream 300ms linear infinite;
+}
+@keyframes espStream {
+  50% {
+    opacity: 0.6;
+  }
+}
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.levels {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 10px;
+  align-items: center;
+  font-size: 14px;
+}
+.levels span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.dial {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+.dial small {
+  color: var(--text-3);
+}
+.dial input {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.steps li {
+  opacity: 0.55;
+}
+.steps li.now {
+  opacity: 1;
+}
+.steps li.done {
+  opacity: 0.8;
+}
+.tamp {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+.tamp i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  background: var(--accent);
+}
+.tamp:disabled {
+  cursor: default;
+}

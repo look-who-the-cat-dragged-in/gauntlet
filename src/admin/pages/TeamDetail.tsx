@@ -5,7 +5,7 @@ import { ADMIN_PATH } from '../../config';
 import { fmtAgo, fmtDateTime, fmtDuration, secondsBetween } from '../../lib/format';
 import { useNow } from '../../lib/hooks';
 import { Badge, Button, CardSection, CenteredSpinner, ConfirmDialog, Dialog, EmptyState, Field, IconButton, Input, Markdown, Menu, Select, Stack, Switch, TextArea } from '../../ui';
-import { adminApi, describeError, useDashboard, useGmMutation, useTeam, type PlayerSummary, type TeamDetail, type TimelineRow } from '../api';
+import { adminApi, allStageTitles, campaignName, describeError, liveTotal, useDashboard, useGmMutation, useTeam, type PlayerSummary, type TeamDetail, type TimelineRow } from '../api';
 import { ActivityFeed, playerLink, stageLink } from '../components/ActivityFeed';
 import { Avatar, LiveFacts, PageHeader, presenceOf, StageIcon, TeamStatus, TestBadge, Tile, whereIs } from '../components/bits';
 import { ComposeMessage } from '../components/ComposeMessage';
@@ -34,7 +34,7 @@ export function TeamDetailPage() {
   if (!q.data || !dash.data) return <CenteredSpinner />;
   const t = q.data;
   const d = dash.data;
-  const total = d.stages.filter((x) => x.enabled).length;
+  const total = liveTotal(d, t.campaignId);
   const name = (pid: string | null) => t.members.find((m) => m.id === pid)?.displayName ?? d.players.find((p) => p.id === pid)?.displayName ?? 'Someone';
   const stageTitle = (sid: string | null) => t.timeline.find((x) => x.stageId === sid)?.title ?? 'a deleted stage';
   const open = t.timeline.filter((x) => x.available);
@@ -53,7 +53,7 @@ export function TeamDetailPage() {
             <TeamStatus t={t} totalStages={total} />
           </>
         }
-        description={`${t.members.length} player${t.members.length === 1 ? '' : 's'} · ${t.requireAll ? 'waits for everyone to sign in' : 'starts on the first sign-in'} · created ${fmtAgo(t.createdAt, now)}`}
+        description={`${campaignName(d, t.campaignId)} · ${t.members.length} player${t.members.length === 1 ? '' : 's'} · ${t.requireAll ? 'waits for everyone to sign in' : 'starts on the first sign-in'} · created ${fmtAgo(t.createdAt, now)}`}
         actions={
           <>
             <Button icon={<Send />} onClick={() => setDialog('message')} disabled={!t.members.length}>
@@ -89,7 +89,7 @@ export function TeamDetailPage() {
           ) : (
             <div className={s.rowList}>
               {t.members.map((p) => (
-                <MemberRow key={p.id} p={p} where={whereIs(p, d.stages)} now={now} />
+                <MemberRow key={p.id} p={p} where={whereIs(p, allStageTitles(d))} now={now} />
               ))}
             </div>
           )}
@@ -316,12 +316,15 @@ function EditTeamDialog({ open, onOpenChange, t }: { open: boolean; onOpenChange
   const [name, setName] = useState(t.name);
   const [isTest, setIsTest] = useState(t.isTest);
   const [requireAll, setRequireAll] = useState(t.requireAll);
+  const [campaignId, setCampaignId] = useState(t.campaignId);
+  const dash = useDashboard();
   const save = useGmMutation(adminApi.updateTeam, { success: 'Saved' });
   useEffect(() => {
     if (open) {
       setName(t.name);
       setIsTest(t.isTest);
       setRequireAll(t.requireAll);
+      setCampaignId(t.campaignId);
     }
   }, [open, t]);
   return (
@@ -332,7 +335,7 @@ function EditTeamDialog({ open, onOpenChange, t }: { open: boolean; onOpenChange
       footer={
         <>
           <Button onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button variant="primary" loading={save.isPending} onClick={() => save.mutate([t.id, { name, isTest, requireAll }], { onSuccess: () => onOpenChange(false) })}>
+          <Button variant="primary" loading={save.isPending} onClick={() => save.mutate([t.id, { name, isTest, requireAll, campaignId }], { onSuccess: () => onOpenChange(false) })}>
             Save
           </Button>
         </>
@@ -342,6 +345,17 @@ function EditTeamDialog({ open, onOpenChange, t }: { open: boolean; onOpenChange
         <Field label="Name">
           <Input value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
+        {(dash.data?.campaigns.length ?? 0) > 1 && (
+          <Field label="Puzzle" hint="Moving a team keeps what they did in the old puzzle (it’s there if you move them back).">
+            <Select value={campaignId} onChange={(e) => setCampaignId(e.target.value)}>
+              {dash.data?.campaigns.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
         <Switch checked={requireAll} onCheckedChange={setRequireAll} label="Wait for everyone" hint="Nothing unlocks until every player on the team has signed in once." />
         <Switch checked={isTest} onCheckedChange={setIsTest} label={<><FlaskConical size={13} style={{ verticalAlign: -2 }} /> Playtest team</>} hint="Kept out of “everyone” messages and real stats." />
       </Stack>

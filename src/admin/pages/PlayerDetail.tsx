@@ -5,7 +5,7 @@ import { ADMIN_PATH } from '../../config';
 import { describeDevice, fmtAgo, fmtDateTime, fmtDuration } from '../../lib/format';
 import { useNow } from '../../lib/hooks';
 import { Badge, Button, CardSection, CenteredSpinner, ConfirmDialog, Dialog, EmptyState, Field, IconButton, Input, Markdown, Menu, Select, Stack, TextArea } from '../../ui';
-import { adminApi, describeError, useDashboard, useGmMutation, usePlayer, type PlayerDetail } from '../api';
+import { adminApi, allStageTitles, describeError, liveTotal, useDashboard, useGmMutation, usePlayer, type PlayerDetail } from '../api';
 import { ActivityFeed, stageLink } from '../components/ActivityFeed';
 import { Avatar, PageHeader, presenceOf, StageIcon, TestBadge, Tile, whereIs } from '../components/bits';
 import { ComposeMessage } from '../components/ComposeMessage';
@@ -31,8 +31,8 @@ export function PlayerDetailPage() {
   if (!q.data || !dash.data) return <CenteredSpinner />;
   const p = q.data;
   const d = dash.data;
-  const total = d.stages.filter((x) => x.enabled).length;
-  const stageTitle = (sid: string | null) => d.stages.find((x) => x.id === sid)?.title ?? 'a deleted stage';
+  const total = liveTotal(d, p.team?.campaignId);
+  const stageTitle = (sid: string | null) => (sid && d.stageTitles?.[sid]) || 'a deleted stage';
   const mates = d.players.filter((x) => x.teamId === p.teamId && x.id !== p.id);
 
   return (
@@ -59,7 +59,7 @@ export function PlayerDetailPage() {
         description={
           <>
             @{p.username} · on <Link to={teamLink(p.teamId)}>{p.team.name}</Link> <TestBadge t={p.team} />
-            {mates.length ? ` with ${mates.map((m) => m.displayName).join(' & ')}` : ''} · {whereIs(p, d.stages)}
+            {mates.length ? ` with ${mates.map((m) => m.displayName).join(' & ')}` : ''} · {whereIs(p, allStageTitles(d))}
           </>
         }
         actions={

@@ -1,6 +1,7 @@
 import { ListChecks } from 'lucide-react';
 import { lazy } from 'react';
 import { DEFAULT_ANSWER, type AnswerSpec } from '../../lib/answers';
+import type { DocumentRef } from '../shared/EditorKit';
 import type { MediaItem } from '../shared/media';
 import { defineStage } from '../types';
 import { marvelQuiz } from './marvel';
@@ -26,6 +27,8 @@ export interface QuizPublic {
   /** Correct answers needed; null = all of them. */
   passMark: number | null;
   feedback: 'score' | 'questions';
+  /** v3: a document to read for the answers (e.g. a board game's rulebook). */
+  document?: DocumentRef | null;
 }
 
 export type QuizKey = { choice: number } | { text: AnswerSpec };
@@ -40,6 +43,7 @@ export interface QuizView {
   questions: QuizQuestion[];
   passMark: number;
   feedback: 'score' | 'questions';
+  document: DocumentRef | null;
   best: number;
   tries: number;
 }
@@ -63,6 +67,25 @@ export default defineStage<QuizPublic, QuizSecret, QuizView>({
   width: 'narrow',
   hasBody: true,
   templates: [
+    {
+      id: 'rulebook',
+      label: 'Read the rulebook',
+      description: 'Upload a PDF (a board game’s rules, a manual…) and ask questions only it can answer.',
+      title: 'Read the rules',
+      config: () => {
+        const { q, key } = blankQuestion();
+        return {
+          public: {
+            body: 'Everything you need is in the rulebook. **All of it.** Every single page. Good luck.',
+            questions: [{ ...q, prompt: 'A question the rulebook answers' }],
+            passMark: null,
+            feedback: 'score',
+            document: null,
+          },
+          secret: { answers: { [q.id]: key }, attemptsPerMinute: 2 },
+        };
+      },
+    },
     { id: 'marvel', label: 'Marvel trivia', description: 'Twelve MCU questions to start from. Edit them to taste.', title: 'Assemble', config: marvelQuiz },
     {
       id: 'blank',

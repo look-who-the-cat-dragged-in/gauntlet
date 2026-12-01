@@ -1,0 +1,91 @@
+.zoomWrap {
+  position: relative;
+}
+.zoom {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: #000;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: crosshair;
+}
+.layer {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+}
+.layer img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: fill;
+  pointer-events: none;
+}
+.zoomBtns {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  gap: 6px;
+}
+.zoomBtns button {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 0;
+  background: #000a;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.zoomBtns svg {
+  width: 16px;
+}
+.mark {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border-radius: 50%;
+  border: 3px solid;
+  animation: hsMark 900ms ease-out both;
+  pointer-events: none;
+}
+.hit {
+  border-color: #29bf12;
+  box-shadow: 0 0 0 6px #29bf1255;
+}
+.miss {
+  border-color: #e4572e;
+}
+@keyframes hsMark {
+  from {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+.paintScroll {
+  overflow: auto;
+  max-height: 70vh;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+}
+.paintBox {
+  position: relative;
+}
+.paintBox img,
+.paintBox canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.paintBox canvas {
+  image-rendering: pixelated;
+  cursor: crosshair;
+  touch-action: none;
+}

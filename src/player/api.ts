@@ -1,13 +1,19 @@
 import { ApiError, backend } from '../lib/backend';
 import type { ActResult, StageMeta } from '../stages/types';
+import type { Placement, ThemeConfig, ThemeId } from '../themes/types';
 
 /* ---------- Shapes (mirror the JSON built in db/core/20_sessions.sql and 30_player_api.sql) ---------- */
 
 export type PlayMode = 'board' | 'path';
 
+/** The puzzle the player's team is on (v3: one database, several puzzles). */
 export interface GameInfo {
+  campaignId: string;
   title: string;
   tagline: string;
+  /** How the board looks: 'classic', 'island', 'escape'… */
+  theme: ThemeId;
+  themeConfig: ThemeConfig;
   playMode: PlayMode;
   waitingNote: string;
   showStageNumbers: boolean;
@@ -53,6 +59,10 @@ export interface BoardItem {
   type: string;
   title: string;
   number: number | null;
+  /** Section the stage is in (escape room: its floor). */
+  phase: number | null;
+  /** Where it sits in the puzzle's theme (island resident, escape-room object…). */
+  placement: Placement;
   solved: boolean;
   solvedAt: string | null;
   /** Display name of whoever solved it, or "gm" if the game master skipped it. */
@@ -91,6 +101,7 @@ export interface PlayerMessage {
 
 export interface StageState extends StageMeta {
   view: any;
+  placement?: Placement;
   hints: { id: string; body: string; createdAt: string }[];
 }
 

@@ -54,6 +54,11 @@ export interface EditorProps<P = any, S = any> {
   value: StageConfig<P, S>;
   onChange: (next: StageConfig<P, S>) => void;
   meta?: StageMetaInfo;
+  /**
+   * The puzzle this stage belongs to (v3). Lets an editor borrow from the
+   * puzzle's theme — e.g. the lineup game can use the island's residents.
+   */
+  campaign?: { id: string; name: string; theme: string; themeConfig: Record<string, any> };
 }
 
 export interface StageTemplate<P = any, S = any> {

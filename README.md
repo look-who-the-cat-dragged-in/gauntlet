@@ -1,6 +1,6 @@
 # The Gauntlet
 
-A multi-stage puzzle gauntlet for teams, with a hidden game-master control panel. Each player signs in with their own key; teammates share one board of challenges, split them up, and see who's on what. The game master builds, reorders, toggles and previews stages, forecasts how long it'll take, watches every team live, sends (or pre-scripts) taunts and hints, and hides GPS coordinates on the finish screen.
+A multi-stage puzzle gauntlet for teams, with a hidden game-master control panel. **v3: several puzzles at once** — one per family team, each with its own challenges, theme (classic board, island life, escape room), finish screen and hidden prize. Each player signs in with their own key; teammates share one board of challenges, split them up, and see who's on what. The game master builds, reorders, toggles and previews stages, forecasts how long it'll take, watches every team live, sends (or pre-scripts) taunts and hints, and hides GPS coordinates on the finish screen.
 
 - **Setup:** [docs/SETUP.md](docs/SETUP.md)
 - **Running a game:** [docs/GAME_MASTER_GUIDE.md](docs/GAME_MASTER_GUIDE.md)
@@ -10,6 +10,8 @@ A multi-stage puzzle gauntlet for teams, with a hidden game-master control panel
 - **Frontend** — React + TypeScript + Vite, deployed to GitHub Pages by `.github/workflows/deploy.yml`.
 - **Backend** — Supabase (Postgres). All tables live in a private `game` schema with no client access; clients only call `SECURITY DEFINER` functions (`player_*` with a session token, `admin_*` for the authenticated game master). Answers and future stages never leave the database.
 - **Single source of truth** — `supabase/setup.sql` is generated from `db/` and each stage type's `server.sql` by `npm run db:bundle`. It is idempotent.
+- **Puzzles** — `game.campaigns`. Every stage and every team belongs to exactly one puzzle; stage order, sections, counts, the finish screen and the finale are all per puzzle. Site-wide settings (`game.settings`) keep only the sign-in screen and defaults.
+- **Themes** — `src/themes/<id>/`: how a puzzle's board looks (island residents, escape-room floors). A theme only ever sees titles and *placements* (`game.stages.placement`), never answers.
 - **Teams** — progress lives per team (`game.team_progress`), with per-person stats alongside (`game.member_progress`). Stage types keep a simple `(stage, player)` signature; `game.progress_state` resolves the player's team for them.
 - **Local sandbox** — `npm run dev` without Supabase variables runs the real SQL in PGlite (Postgres in WebAssembly) behind the Vite dev server. The test suite uses the same harness.
 
@@ -30,6 +32,8 @@ db/core/          schema, migration from v1, helpers, sessions, player & admin A
 db/final/         storage bucket + grants (always last)
 db/local/         stand-ins for Supabase auth/storage (tests & sandbox only)
 src/stages/<type> one folder per puzzle type: index.ts, Player.tsx, Editor.tsx, server.sql
+src/themes/<id>   one folder per puzzle theme: index.ts, Board, Banner, ConfigEditor, PlacementEditor
+src/themes/avatar the little-person builder used by island residents (and the lineup game)
 src/player/       the game
 src/admin/        the control panel (separate chunk); budget.ts = time forecast
 src/ui/           design system
@@ -48,3 +52,14 @@ tests/            Vitest suites
 3. `npm run db:bundle`, add tests, and re-run `supabase/setup.sql` in Supabase.
 
 The host handles locking, timing, teams, solve bookkeeping, scripted messages and events — a type only decides what the player sees and whether an action solves it.
+
+## Adding a theme
+
+1. Create `src/themes/<id>/` with an `index.ts` exporting a `ThemeModule` (see `src/themes/types.ts`): label, icon, `defaultConfig()`, and lazy `Board` (replaces the card board), `Banner` (shown above a challenge), `ConfigEditor` (the puzzle's theme settings) and `PlacementEditor` (where one stage sits).
+2. Add it to `src/themes/registry.ts`. Optionally add a starter set in `src/themes/starters.ts`.
+
+No SQL is needed: `theme_config` and `placement` are free-form JSON, sent to players, so never put an answer in either.
+
+## Puzzle types added in v3
+
+`order` · `match` · `connections` · `crossword` · `overunder` · `decisions` · `hotspot` · `lineup` · `seatfinder` · `catch` · `espresso` · `rocks`, and the quiz can carry a PDF. The timed games (`seatfinder`, `catch`) draw from a server-issued seed with TypeScript/SQL mirrors (`sim.ts` ↔ `game.seat_free`, `spawns.ts` ↔ `game.catch_spawn`), so every claim is re-checked — `tests/familystages.test.ts` holds them to exact parity.

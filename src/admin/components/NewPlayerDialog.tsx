@@ -2,7 +2,7 @@ import { Dices, Egg } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button, Dialog, Field, Input, Select, Stack, Switch } from '../../ui';
-import { adminApi, useGmMutation, type TeamSummary } from '../api';
+import { adminApi, campaignName, useDashboard, useGmMutation, type TeamSummary } from '../api';
 import { playerLink } from './ActivityFeed';
 import { DuckKeyDialog } from './DuckKey';
 
@@ -54,6 +54,8 @@ export function NewPlayerDialog({
   const [team, setTeam] = useState<string>(NEW_TEAM);
   const [teamName, setTeamName] = useState('');
   const [isTest, setIsTest] = useState(false);
+  const dash = useDashboard();
+  const [campaignId, setCampaignId] = useState('');
   const create = useGmMutation(adminApi.createPlayer, { success: (p) => `${p.displayName} can sign in now` });
 
   useEffect(() => {
@@ -65,8 +67,9 @@ export function NewPlayerDialog({
       setTeam(initialTeam ?? NEW_TEAM);
       setTeamName('');
       setIsTest(false);
+      setCampaignId(dash.data?.campaign.id ?? '');
     }
-  }, [open, initialTeam]);
+  }, [open, initialTeam, dash.data?.campaign.id]);
 
   const suggested = name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '').slice(0, 32);
   const user = touched ? username : suggested;
@@ -85,7 +88,7 @@ export function NewPlayerDialog({
             loading={create.isPending}
             disabled={!user || key.replace(/[^a-z0-9]/gi, '').length < 3}
             onClick={() =>
-              create.mutate([user, name || user, key, team === NEW_TEAM ? null : team, team === NEW_TEAM ? teamName || name || user : undefined, isTest], {
+              create.mutate([user, name || user, key, team === NEW_TEAM ? null : team, team === NEW_TEAM ? teamName || name || user : undefined, isTest, team === NEW_TEAM ? campaignId || null : null], {
                 onSuccess: (p) => {
                   onOpenChange(false);
                   navigate(playerLink(p.id));
@@ -123,7 +126,8 @@ export function NewPlayerDialog({
             {teams.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
-                {t.isTest ? ' (playtest)' : ''} · {t.memberIds.length} player{t.memberIds.length === 1 ? '' : 's'}
+                {t.isTest ? ' (playtest)' : ''}
+                {(dash.data?.campaigns.length ?? 0) > 1 ? ` · ${campaignName(dash.data!, t.campaignId)}` : ''} · {t.memberIds.length} player{t.memberIds.length === 1 ? '' : 's'}
               </option>
             ))}
           </Select>
@@ -133,6 +137,17 @@ export function NewPlayerDialog({
             <Field label="Team name">
               <Input value={teamName} onChange={(e) => setTeamName(e.target.value)} placeholder={name ? `${name}’s team` : 'Sam & Jess'} />
             </Field>
+            {(dash.data?.campaigns.length ?? 0) > 1 && (
+              <Field label="Puzzle" hint="Which puzzle the new team plays.">
+                <Select value={campaignId} onChange={(e) => setCampaignId(e.target.value)}>
+                  {dash.data?.campaigns.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
             <Switch checked={isTest} onCheckedChange={setIsTest} label="Playtest team" hint="For trial runs. Kept out of “everyone” messages and real stats; easy to reset." />
           </>
         )}

@@ -158,3 +158,10 @@ canvas {
     box-shadow: 0 0 0 0 transparent;
   }
 }
+
+/* Shared spin used by little SVG props (island windmills and Ferris wheels). */
+@keyframes islandSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}

@@ -1,0 +1,67 @@
+.board {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.tile {
+  aspect-ratio: 1.25;
+  border-radius: 10px;
+  border: 0;
+  background: #efefe6;
+  color: #1a1a1a;
+  font: inherit;
+  font-weight: 800;
+  font-size: clamp(11px, 3.2vw, 16px);
+  text-transform: uppercase;
+  cursor: pointer;
+  padding: 4px;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  transition: transform var(--dur-fast) var(--ease), background var(--dur-fast);
+}
+.tile.long {
+  font-size: clamp(9px, 2.5vw, 13px);
+}
+.tile:active {
+  transform: scale(0.96);
+}
+.tile.on {
+  background: #5a594e;
+  color: #fff;
+}
+.found {
+  border-radius: 10px;
+  padding: 14px 10px;
+  text-align: center;
+  color: #1a1a1a;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.found b {
+  text-transform: uppercase;
+  font-weight: 800;
+}
+.found span {
+  text-transform: uppercase;
+  font-size: 14px;
+}
+.mistakes {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}

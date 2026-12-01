@@ -109,9 +109,9 @@ create or replace function game.team_board(p_team uuid, p_me uuid) returns jsonb
 language sql stable as $$
   with cur as (select game.team_current_phase(p_team) as phase),
   rows as (
-    select s.id, s.type, s.title, pl.ord, pl.phase,
+    select s.id, s.type, s.title, s.placement, pl.ord, pl.phase,
            g.solved_at, g.solved_by, g.solved_by_player, g.first_opened_at
-    from game.stage_plan() pl
+    from game.stage_plan(game.campaign_of_team(p_team)) pl
     join game.stages s on s.id = pl.stage_id
     left join game.team_progress g on g.team_id = p_team and g.stage_id = s.id
     cross join cur
@@ -128,11 +128,14 @@ language sql stable as $$
   select jsonb_build_object(
     'phase', (select phase from cur),
     'solved', (select count(*) from rows where solved_at is not null),
-    'total', case when st.show_stage_total then game.live_stage_count() end,
+    -- The island's happiness meter needs the total, so that theme always gets it.
+    'total', case when st.show_stage_total or st.theme = 'island' then game.live_stage_count(st.id) end,
     'items', coalesce((
       select jsonb_agg(jsonb_build_object(
                'id', r.id, 'type', r.type, 'title', r.title,
                'number', case when st.show_stage_numbers then r.ord end,
+               'phase', r.phase,
+               'placement', coalesce(r.placement, '{}'::jsonb),
                'solved', r.solved_at is not null,
                'solvedAt', r.solved_at,
                'solvedBy', case when r.solved_by = 'gm' then 'gm' else game.player_name(r.solved_by_player) end,
@@ -141,7 +144,7 @@ language sql stable as $$
                'here', coalesce(v.who, '[]'::jsonb))
              order by r.ord)
       from rows r left join viewers v on v.stage_id = r.id), '[]'::jsonb))
-  from game.settings st where st.id = 1
+  from game.campaigns st where st.id = game.campaign_of_team(p_team)
 $$;
 
 -- The fields every player_state response carries.
@@ -151,7 +154,7 @@ language sql stable as $$
     'status', p_status,
     'player', game.player_json(p),
     'team', game.team_json(p.team_id, p.id),
-    'game', game.game_json(),
+    'game', game.game_json((select campaign_id from game.teams where id = p.team_id)),
     'messages', case when p.is_preview then '[]'::jsonb else game.player_messages(p.id) end,
     'stamp', game.player_stamp(p.id))
   from game.players p where p.id = p_player
@@ -175,7 +178,7 @@ as $$
 declare
   v_player   game.players;
   v_team     game.teams;
-  v_settings game.settings;
+  v_settings game.campaigns;   -- the team's puzzle (v3: was the global settings row)
   v_avail    uuid[];
   v_open     uuid;
   v_stage    game.stages;
@@ -186,7 +189,7 @@ declare
 begin
   v_player := game.session_player(p_token);
   select * into v_team from game.teams where id = v_player.team_id;
-  select * into v_settings from game.settings where id = 1;
+  select * into v_settings from game.campaigns where id = v_team.campaign_id;
 
   -- The gate: nothing opens until every member has signed in at least once.
   if not game.team_gate_open(v_team.id) then
@@ -212,7 +215,7 @@ begin
       return game.player_envelope(v_player.id, 'preview_done') || jsonb_build_object(
         'stage', (select jsonb_build_object('id', s.id, 'title', s.title) from game.stages s where s.id = v_player.forced_stage_id));
     end if;
-    if game.live_stage_count() = 0 then
+    if game.live_stage_count(v_team.campaign_id) = 0 then
       return game.player_envelope(v_player.id, 'empty');
     end if;
 
@@ -283,7 +286,8 @@ begin
       'type', v_stage.type,
       'title', v_stage.title,
       'number', case when v_settings.show_stage_numbers then game.stage_number(v_stage.id) end,
-      'total', case when v_settings.show_stage_total then game.live_stage_count() end,
+      'total', case when v_settings.show_stage_total then game.live_stage_count(v_team.campaign_id) end,
+      'placement', coalesce(v_stage.placement, '{}'::jsonb),
       'isDraft', not v_stage.enabled,
       'startedAt', v_tp.first_opened_at,
       'view', game.dispatch_view(v_stage, v_player.id),

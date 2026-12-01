@@ -21,9 +21,9 @@ const DATA = join(ROOT, '.local');
 const MEDIA = join(DATA, 'media');
 const SESSIONS = join(DATA, 'gm-sessions.json');
 
-const MIME: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
+const MIME: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', pdf: 'application/pdf' };
 
-function readBody(req: IncomingMessage, limit = 25 * 1024 * 1024): Promise<Buffer> {
+function readBody(req: IncomingMessage, limit = 50 * 1024 * 1024): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;

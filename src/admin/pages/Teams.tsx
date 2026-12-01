@@ -4,8 +4,10 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ADMIN_PATH } from '../../config';
 import { fmtDuration, secondsBetween } from '../../lib/format';
 import { useNow } from '../../lib/hooks';
-import { Button, Card, CenteredSpinner, Dialog, EmptyState, Field, Input, Stack, Switch } from '../../ui';
-import { adminApi, useDashboard, useGmMutation, type Dashboard, type TeamSummary } from '../api';
+import { themeModule } from '../../themes/registry';
+import { Button, Card, CenteredSpinner, Dialog, EmptyState, Field, Input, Select, Stack, Switch } from '../../ui';
+import { adminApi, allStageTitles, liveTotal, useDashboard, useGmMutation, type Dashboard, type TeamSummary } from '../api';
+import { puzzleLink } from './Puzzles';
 import { playerLink } from '../components/ActivityFeed';
 import { Avatar, PageHeader, presenceOf, TeamStatus, TestBadge, whereIs } from '../components/bits';
 import { NewPlayerDialog } from '../components/NewPlayerDialog';
@@ -62,11 +64,7 @@ export function Teams() {
           {real.length > 0 && (
             <section>
               <div className={s.sectionTitle}>Players</div>
-              <div className={s.teamGrid}>
-                {real.map((t) => (
-                  <TeamCard key={t.id} t={t} d={d} onAddPlayer={() => setNewPlayer({ open: true, team: t.id })} />
-                ))}
-              </div>
+              <TeamsByPuzzle d={d} teams={real} onAddPlayer={(team) => setNewPlayer({ open: true, team })} />
             </section>
           )}
           {tests.length > 0 && (
@@ -75,11 +73,7 @@ export function Teams() {
                 <FlaskConical size={13} style={{ verticalAlign: -2, marginRight: 6 }} />
                 Playtest teams
               </div>
-              <div className={s.teamGrid}>
-                {tests.map((t) => (
-                  <TeamCard key={t.id} t={t} d={d} onAddPlayer={() => setNewPlayer({ open: true, team: t.id })} />
-                ))}
-              </div>
+              <TeamsByPuzzle d={d} teams={tests} onAddPlayer={(team) => setNewPlayer({ open: true, team })} />
             </section>
           )}
         </Stack>
@@ -104,10 +98,45 @@ export function Teams() {
   );
 }
 
+/**
+ * Teams grouped under the puzzle they play (v3). With one puzzle it's just
+ * the grid, as before.
+ */
+export function TeamsByPuzzle({ d, teams, onAddPlayer }: { d: Dashboard; teams: TeamSummary[]; onAddPlayer?: (teamId: string) => void }) {
+  const groups = d.campaigns.map((c) => ({ c, teams: teams.filter((t) => t.campaignId === c.id) })).filter((g) => g.teams.length);
+  if (d.campaigns.length <= 1)
+    return (
+      <div className={s.teamGrid}>
+        {teams.map((t) => (
+          <TeamCard key={t.id} t={t} d={d} onAddPlayer={onAddPlayer && (() => onAddPlayer(t.id))} />
+        ))}
+      </div>
+    );
+  return (
+    <>
+      {groups.map(({ c, teams: list }) => {
+        const Icon = themeModule(c.theme).icon;
+        return (
+          <div key={c.id}>
+            <div className={s.puzzleGroupHead}>
+              <Icon size={14} /> <Link to={puzzleLink(c.id)}>{c.name}</Link>
+            </div>
+            <div className={s.teamGrid}>
+              {list.map((t) => (
+                <TeamCard key={t.id} t={t} d={d} onAddPlayer={onAddPlayer && (() => onAddPlayer(t.id))} />
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 export function TeamCard({ t, d, onAddPlayer }: { t: TeamSummary; d: Dashboard; onAddPlayer?: () => void }) {
   const now = useNow(1000);
   const members = t.memberIds.map((id) => d.players.find((p) => p.id === id)).filter((p): p is NonNullable<typeof p> => !!p);
-  const total = d.stages.filter((x) => x.enabled).length;
+  const total = liveTotal(d, t.campaignId);
   const elapsed = t.unlockedAt ? secondsBetween(t.unlockedAt, t.completedAt ?? now) : null;
   return (
     <div className={s.teamCard}>
@@ -127,7 +156,7 @@ export function TeamCard({ t, d, onAddPlayer }: { t: TeamSummary; d: Dashboard; 
           <Link key={p.id} to={playerLink(p.id)} className={s.memberRow}>
             <Avatar name={p.displayName} size="sm" presence={presenceOf(p)} />
             <span className={s.memberName}>{p.displayName}</span>
-            <span className={s.memberWhere}>{whereIs(p, d.stages)}</span>
+            <span className={s.memberWhere}>{whereIs(p, allStageTitles(d))}</span>
           </Link>
         ))}
         {members.length === 0 && <span className={s.memberWhere}>No players on this team yet.</span>}
@@ -156,17 +185,20 @@ export function TeamCard({ t, d, onAddPlayer }: { t: TeamSummary; d: Dashboard; 
 
 export function NewTeamDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const navigate = useNavigate();
+  const dash = useDashboard();
   const [name, setName] = useState('');
   const [isTest, setIsTest] = useState(false);
   const [requireAll, setRequireAll] = useState(true);
+  const [campaignId, setCampaignId] = useState('');
   const create = useGmMutation(adminApi.createTeam, { success: (t) => `Team “${t.name}” created` });
   useEffect(() => {
     if (open) {
       setName('');
       setIsTest(false);
       setRequireAll(true);
+      setCampaignId(dash.data?.campaign.id ?? '');
     }
-  }, [open]);
+  }, [open, dash.data?.campaign.id]);
   return (
     <Dialog
       open={open}
@@ -175,7 +207,7 @@ export function NewTeamDialog({ open, onOpenChange }: { open: boolean; onOpenCha
       footer={
         <>
           <Button onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button variant="primary" disabled={!name.trim()} loading={create.isPending} onClick={() => create.mutate([name, isTest, requireAll], { onSuccess: (t) => (onOpenChange(false), navigate(teamLink(t.id))) })}>
+          <Button variant="primary" disabled={!name.trim()} loading={create.isPending} onClick={() => create.mutate([name, isTest, requireAll, campaignId || null], { onSuccess: (t) => (onOpenChange(false), navigate(teamLink(t.id))) })}>
             Create team
           </Button>
         </>
@@ -185,6 +217,17 @@ export function NewTeamDialog({ open, onOpenChange }: { open: boolean; onOpenCha
         <Field label="Name" hint="Players see it on their board.">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Sam & Jess" autoFocus />
         </Field>
+        {(dash.data?.campaigns.length ?? 0) > 1 && (
+          <Field label="Puzzle" hint="Which puzzle this team plays. You can move them later.">
+            <Select value={campaignId} onChange={(e) => setCampaignId(e.target.value)}>
+              {dash.data?.campaigns.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
         <Switch checked={requireAll} onCheckedChange={setRequireAll} label="Wait for everyone" hint="Nothing unlocks until every player on the team has signed in once — so nobody can start before their teammate opens their box." />
         <Switch checked={isTest} onCheckedChange={setIsTest} label="Playtest team" hint="For trial runs: kept out of “everyone” messages and real stats, and easy to reset between runs." />
       </Stack>

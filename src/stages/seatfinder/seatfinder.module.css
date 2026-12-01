@@ -1,0 +1,66 @@
+.hud {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.level {
+  color: var(--text-2);
+}
+.party {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.party i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--surface-3);
+}
+.party i.sat {
+  background: #ffd23f;
+}
+.timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+}
+.timebar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width 200ms linear;
+}
+.stage {
+  position: relative;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: 0 20px 40px -20px #000a;
+}
+.canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  padding: 16px;
+  background: #0f0e0cd0;
+  color: var(--text);
+}
+.overlay p {
+  margin: 0;
+}

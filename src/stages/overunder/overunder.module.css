@@ -1,0 +1,75 @@
+.streak {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.ask {
+  text-align: center;
+  font-size: 17px;
+  margin: 0;
+  color: var(--text-2);
+}
+.ask b {
+  color: var(--accent);
+  font-size: 22px;
+}
+.single {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+  padding: 24px 16px;
+}
+.single img,
+.food img {
+  max-width: 140px;
+  max-height: 120px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+  max-width: 360px;
+}
+.count {
+  font-family: var(--font-serif);
+  font-size: 44px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.count small {
+  font-size: 16px;
+  color: var(--text-3);
+}
+.versus {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.food {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 160px;
+  padding: 16px 10px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  text-align: center;
+}
+.food b {
+  font-size: 17px;
+}
+.food:disabled {
+  cursor: default;
+}

@@ -10,6 +10,7 @@ import { Button, CenteredSpinner, IconButton, Menu, useToast } from '../ui';
 import { Emblem } from '../ui/Emblem';
 import { isSessionError, playerApi, type Board as BoardData, type PlayerMessage, type PlayerState, type Presence, type StageState, type TeamMember } from './api';
 import { Board } from './Board';
+import { ThemedBoard } from './ThemedBoard';
 import { Completion } from './Completion';
 import { InboxDialog, MessageQueue } from './Messages';
 import { EmptyGame, NetworkError, PreviewDone } from './Screens';
@@ -280,6 +281,7 @@ export function Game({ session, onEnded }: { session: PlayerSession; onEnded: (r
       {stage ? (
         <StageHost
           key={stage.id}
+          game={shown.game}
           stage={stage}
           act={act}
           complete={complete}
@@ -289,7 +291,11 @@ export function Game({ session, onEnded }: { session: PlayerSession; onEnded: (r
       ) : shown.status === 'waiting' ? (
         <Waiting team={{ ...shown.team, members }} note={shown.game.waitingNote} />
       ) : shown.status === 'board' ? (
-        <Board board={shown.board} members={members} me={shown.player} teamName={shown.team.name} onOpen={setOpenId} />
+        <ThemedBoard game={shown.game} fallback={<Board board={shown.board} members={members} me={shown.player} teamName={shown.team.name} onOpen={setOpenId} />}>
+          {(ThemeBoard) => (
+            <ThemeBoard board={shown.board} members={members} me={shown.player} teamName={shown.team.name} title={shown.game.title} config={shown.game.themeConfig ?? {}} onOpen={setOpenId} />
+          )}
+        </ThemedBoard>
       ) : shown.status === 'complete' ? (
         <Completion {...shown.complete} board={shown.board} teamName={shown.team.name} />
       ) : shown.status === 'preview_done' ? (

@@ -25,9 +25,40 @@ export function Guide() {
                 Check the <b>Time budget</b> at the top of Stages, then play it through with the playtest team and compare.
               </li>
               <li>
-                <b>Settings → The finale</b>: drop the pin where the prize is hidden. It’s revealed only when a team has solved everything.
+                <b>Puzzles → your puzzle → The finale</b>: drop the pin where the prize is hidden. It’s revealed only when a team has solved everything.
               </li>
             </ol>
+          </div>
+        </CardSection>
+
+        <CardSection title="Several puzzles at once">
+          <div className={s.guide}>
+            <ul>
+              <li>
+                <b>Puzzles → New puzzle</b> makes a separate puzzle — its own stages, theme, finish screen and hidden prize. Make one per family team.
+              </li>
+              <li>
+                Every <b>team plays exactly one puzzle</b> (pick it when you create the team; move it later from the team’s settings). Teams on different
+                puzzles never see each other’s challenges.
+              </li>
+              <li>
+                The <b>switcher</b> at the top of the sidebar chooses which puzzle the <b>Stages</b> page edits. Overview and Teams show everyone, grouped by
+                puzzle.
+              </li>
+              <li>
+                <b>Copy to “…”</b> (a stage’s ⋯ menu) reuses a challenge in another puzzle. <b>New puzzle → Start from a copy</b> duplicates a whole puzzle —
+                but never its prize location.
+              </li>
+              <li>
+                <b>Themes:</b> <i>Classic</i> is the card board. <i>Island life</i> turns each challenge into a resident asking for a favour — build the
+                residents under the puzzle’s settings, then on each stage pick who asks and what it builds. <i>Escape room</i> puts each challenge inside an
+                object; every checkpoint on the Stages page starts the next floor up.
+              </li>
+              <li>
+                New island and escape puzzles can start with a <b>starter set</b> of challenges (as drafts), already placed. Replace the placeholder answers
+                and photos before going live.
+              </li>
+            </ul>
           </div>
         </CardSection>
 

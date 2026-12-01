@@ -1,0 +1,79 @@
+.arena {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: radial-gradient(circle at 30% 20%, #1b2a4a 0%, #070b16 70%);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.arena::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(1px 1px at 20% 30%, #fff8 50%, transparent 51%), radial-gradient(1px 1px at 70% 60%, #fff6 50%, transparent 51%),
+    radial-gradient(1px 1px at 40% 80%, #fff7 50%, transparent 51%), radial-gradient(1px 1px at 85% 15%, #fff8 50%, transparent 51%);
+  pointer-events: none;
+}
+.speck {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border-radius: 50%;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  background: radial-gradient(circle, #fff 0 18%, var(--c, #ffb43a) 40%, transparent 70%);
+  box-shadow: 0 0 18px 6px color-mix(in srgb, var(--c, #ffb43a) 60%, transparent);
+  animation: ctPulse 600ms ease-in-out infinite alternate, ctIn 180ms ease-out both;
+}
+.decoy {
+  background: radial-gradient(circle, #ddd 0 15%, #7d8b95 45%, transparent 70%);
+  box-shadow: 0 0 10px 2px #7d8b9566;
+}
+@keyframes ctPulse {
+  to {
+    transform: scale(1.15);
+  }
+}
+@keyframes ctIn {
+  from {
+    transform: scale(0.2);
+  }
+}
+.pop {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-weight: 800;
+  color: #ffd23f;
+  pointer-events: none;
+  animation: ctPop 700ms ease-out both;
+}
+.popBad {
+  color: #e4572e;
+}
+@keyframes ctPop {
+  to {
+    transform: translate(-50%, -160%);
+    opacity: 0;
+  }
+}
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  padding: 16px;
+  color: #fff;
+  background: #070b16c0;
+}
+.overlay p {
+  margin: 0;
+}

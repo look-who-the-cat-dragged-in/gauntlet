@@ -1,5 +1,5 @@
 import * as D from '@radix-ui/react-dialog';
-import { BookOpen, ExternalLink, LayoutDashboard, ListOrdered, LogOut, Menu as MenuIcon, MessageSquare, Monitor, Moon, Settings, Sun, Users } from 'lucide-react';
+import { BookOpen, ExternalLink, LayoutDashboard, ListOrdered, LogOut, Menu as MenuIcon, MessageSquare, Monitor, Moon, Puzzle, Settings, Sun, Users } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import { ADMIN_PATH, BASE_URL } from '../config';
@@ -7,11 +7,13 @@ import { backend } from '../lib/backend';
 import { IconButton, Menu } from '../ui';
 import { Emblem } from '../ui/Emblem';
 import { useDashboard } from './api';
+import { PuzzleSwitcher } from './pages/Puzzles';
 import type { ThemePref } from './theme';
 import s from './admin.module.css';
 
 const NAV = [
   { to: '', label: 'Overview', icon: LayoutDashboard, end: true },
+  { to: 'puzzles', label: 'Puzzles', icon: Puzzle },
   { to: 'stages', label: 'Stages', icon: ListOrdered },
   { to: 'teams', label: 'Teams', icon: Users },
   { to: 'messages', label: 'Messages', icon: MessageSquare },
@@ -24,10 +26,13 @@ export function Layout({ email, theme, setTheme, children }: { email: string; th
   const [drawer, setDrawer] = useState(false);
   const location = useLocation();
   const title = dash.data?.settings.title ?? 'The Gauntlet';
+  const campaigns = dash.data?.campaigns ?? [];
   const online = dash.data?.players.filter((p) => p.active).length ?? 0;
   const gameUrl = BASE_URL;
 
   const nav = (
+    <>
+    {campaigns.length > 0 && dash.data && <PuzzleSwitcher campaigns={campaigns} currentId={dash.data.campaign.id} />}
     <nav className={s.nav} aria-label="Control panel">
       {NAV.map(({ to, label, icon: Icon, end }) => (
         <NavLink
@@ -43,6 +48,7 @@ export function Layout({ email, theme, setTheme, children }: { email: string; th
         </NavLink>
       ))}
     </nav>
+    </>
   );
 
   const themeIcon = theme === 'dark' ? <Moon /> : theme === 'light' ? <Sun /> : <Monitor />;

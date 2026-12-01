@@ -2,7 +2,7 @@ import { Flame, Lightbulb, Mail, Send, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { MarkdownField } from '../../stages/shared/EditorKit';
 import { Button, Dialog, Field, Segmented, Select, Stack } from '../../ui';
-import { adminApi, useGmMutation, type Dashboard, type MessageKind } from '../api';
+import { adminApi, allStageTitles, useGmMutation, type Dashboard, type MessageKind } from '../api';
 import { Avatar, presenceOf, whereIs } from './bits';
 import s from '../admin.module.css';
 
@@ -37,6 +37,8 @@ export function ComposeMessage({
   initialTeam?: string;
 }) {
   const { players, teams, stages } = dash;
+  // Players may be in any puzzle, so name what they have open from every puzzle's stages.
+  const titles = allStageTitles(dash);
   const [to, setTo] = useState<string[]>([]);
   const [kind, setKind] = useState<MessageKind>('taunt');
   const [body, setBody] = useState('');
@@ -92,7 +94,7 @@ export function ComposeMessage({
       }
     >
       <Stack gap={16}>
-        <Field label="To" hint={everyone ? `Nobody selected — this goes to every player on a real team (${realPlayers.length}). Playtest teams are left out.` : undefined}>
+        <Field label="To" hint={everyone ? `Nobody selected — this goes to every player on a real team, in every puzzle (${realPlayers.length}). Playtest teams are left out.` : undefined}>
           <div className={s.composeTeams}>
             {byTeam.map(({ t, members }) => {
               const ids = members.map((m) => m.id);
@@ -105,11 +107,11 @@ export function ComposeMessage({
                     {t.isTest ? ' · test' : ''}
                   </button>
                   {members.map((p) => (
-                    <button key={p.id} type="button" className={s.recipient} aria-pressed={to.includes(p.id)} onClick={() => toggle(p.id)} title={whereIs(p, stages)}>
+                    <button key={p.id} type="button" className={s.recipient} aria-pressed={to.includes(p.id)} onClick={() => toggle(p.id)} title={whereIs(p, titles)}>
                       <Avatar name={p.displayName} size="sm" presence={presenceOf(p)} />
                       <span>
                         {p.displayName}
-                        <small className={s.recipientWhere}>{whereIs(p, stages)}</small>
+                        <small className={s.recipientWhere}>{whereIs(p, titles)}</small>
                       </span>
                     </button>
                   ))}

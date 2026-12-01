@@ -144,3 +144,42 @@
   width: 14px;
   height: 14px;
 }
+
+/* v3 · reading material */
+.doc {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+.doc summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.doc summary svg {
+  width: 18px;
+  flex: none;
+  color: var(--accent);
+}
+.doc summary b {
+  flex: 1;
+  min-width: 0;
+}
+.doc summary a {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+}
+.doc iframe {
+  width: 100%;
+  height: 70vh;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: #fff;
+}

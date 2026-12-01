@@ -1,19 +1,23 @@
 import { Eye, Users } from 'lucide-react';
 import { Suspense, useEffect } from 'react';
 import { stageModule } from '../stages/registry';
+import { themeModule } from '../themes/registry';
 import type { ActResult } from '../stages/types';
 import { CenteredSpinner, Markdown } from '../ui';
-import type { StageState } from './api';
+import type { GameInfo, StageState } from './api';
 import { HintsButton } from './Messages';
 import s from './player.module.css';
 
 export function StageHost({
+  game,
   stage,
   act,
   complete,
   preview,
   teammatesHere = [],
 }: {
+  /** The puzzle (for its theme's banner). Optional so older callers still work. */
+  game?: GameInfo;
   stage: StageState;
   act: (action: string, payload?: unknown) => Promise<ActResult>;
   complete: () => void;
@@ -36,12 +40,21 @@ export function StageHost({
   }
   const { Player } = mod;
   const immersive = mod.chrome === 'immersive';
+  // The theme can say where this challenge came from (the resident asking, the object it hid in).
+  const Banner = game ? themeModule(game.theme).Banner : undefined;
+  const banner = Banner && stage.placement && Object.keys(stage.placement).length > 0 ? (
+    <Suspense fallback={null}>
+      <Banner config={game?.themeConfig ?? {}} placement={stage.placement} title={stage.title} />
+    </Suspense>
+  ) : null;
   const body: string = typeof stage.view?.body === 'string' ? stage.view.body : '';
 
   return (
     <main className={[s.main, immersive ? s.immersive : s[mod.width]].join(' ')}>
+      {immersive && banner}
       {!immersive && (
         <header className={s.stageHead}>
+          {banner}
           <div className={s.eyebrow}>
             {stage.number != null ? `Stage ${String(stage.number).padStart(2, '0')}` : 'Stage'}
             {stage.isDraft && (

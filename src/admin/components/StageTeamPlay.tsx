@@ -30,7 +30,7 @@ export function TeamPlayCard({ stage, config }: { stage: StageDetail; config: St
   const meta = useGmMutation(adminApi.stageMeta);
   const [mins, setMins] = useState<number | null>(stage.estMinutes);
   useEffect(() => setMins(stage.estMinutes), [stage.estMinutes]);
-  const mode = dash.data?.settings.playMode ?? 'board';
+  const mode = dash.data?.campaign.playMode ?? 'board';
 
   // The built-in estimate, from the config being edited (unsaved changes included).
   const auto = resolveEstimate({ type: stage.type, publicConfig: config.public, secretConfig: config.secret, meta: stage.meta, estMinutes: null });
@@ -115,8 +115,9 @@ const TRIGGERS: { value: ScriptTrigger; label: string }[] = [
 export function ScriptedCard({ stage }: { stage: StageDetail }) {
   const dash = useDashboard();
   const add = useGmMutation(adminApi.saveScripted, { success: 'Added — write the message and save it' });
-  const players = dash.data?.players ?? [];
-  const teams = dash.data?.teams ?? [];
+  // Only people playing this stage's puzzle can trigger its messages.
+  const teams = (dash.data?.teams ?? []).filter((t) => t.campaignId === stage.campaignId);
+  const players = (dash.data?.players ?? []).filter((p) => teams.some((t) => t.id === p.teamId));
   return (
     <CardSection
       title="Scripted taunts & hints"

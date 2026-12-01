@@ -175,6 +175,31 @@ language sql stable as $$
   select team_id from game.players where id = p_player
 $$;
 
+-- Puzzles (campaigns) --------------------------------------------------------
+-- Every team plays one puzzle and every stage belongs to one. These helpers
+-- answer "which puzzle?" from whatever id is at hand.
+
+-- The first puzzle: where anything created without a puzzle goes.
+create or replace function game.default_campaign() returns uuid
+language sql stable as $$
+  select id from game.campaigns order by position, created_at limit 1
+$$;
+
+create or replace function game.campaign_of_team(p_team uuid) returns uuid
+language sql stable as $$
+  select campaign_id from game.teams where id = p_team
+$$;
+
+create or replace function game.campaign_of_player(p_player uuid) returns uuid
+language sql stable as $$
+  select t.campaign_id from game.players p join game.teams t on t.id = p.team_id where p.id = p_player
+$$;
+
+create or replace function game.campaign_of_stage(p_stage uuid) returns uuid
+language sql stable as $$
+  select campaign_id from game.stages where id = p_stage
+$$;
+
 create or replace function game.touch_team(p_team uuid) returns void
 language sql as $$
   update game.teams set revision = revision + 1 where id = p_team;
@@ -267,33 +292,37 @@ $$;
 
 -- Stage ordering & availability ------------------------------------------------
 
--- 1-based position among *live* stages (null for drafts).
+-- 1-based position among the *live* stages of the same puzzle (null for drafts).
 create or replace function game.stage_number(p_stage uuid) returns int
 language sql stable as $$
   select case when t.enabled then (
     select count(*)::int from game.stages s
-    where s.enabled and (s.position, s.created_at) <= (t.position, t.created_at)
+    where s.enabled and s.campaign_id = t.campaign_id
+      and (s.position, s.created_at) <= (t.position, t.created_at)
   ) end
   from game.stages t where t.id = p_stage
 $$;
 
-create or replace function game.live_stage_count() returns int
+-- v3: counts are per puzzle. The old zero-argument version is retired.
+drop function if exists game.live_stage_count();
+create or replace function game.live_stage_count(p_campaign uuid) returns int
 language sql stable as $$
-  select count(*)::int from game.stages where enabled
+  select count(*)::int from game.stages where enabled and campaign_id = p_campaign
 $$;
 
 -- Every live stage with its order and section ("phase").
 --   path mode  · each stage is its own section, so they come one at a time
 --   board mode · a section runs from one checkpoint to the next
-create or replace function game.stage_plan() returns table (stage_id uuid, ord int, phase int)
+drop function if exists game.stage_plan();
+create or replace function game.stage_plan(p_campaign uuid) returns table (stage_id uuid, ord int, phase int)
 language sql stable as $$
   with live as (
     select s.id, s.checkpoint,
            row_number() over (order by s.position, s.created_at)::int as ord
-    from game.stages s where s.enabled
+    from game.stages s where s.enabled and s.campaign_id = p_campaign
   )
   select l.id, l.ord,
-         case when (select play_mode from game.settings where id = 1) = 'path' then l.ord
+         case when (select play_mode from game.campaigns where id = p_campaign) = 'path' then l.ord
               else (sum(case when l.checkpoint then 1 else 0 end) over (order by l.ord))::int end
   from live l
 $$;
@@ -311,12 +340,13 @@ $$;
 create or replace function game.team_available_ids(p_team uuid) returns uuid[]
 language plpgsql stable as $$
 declare
-  v_preview boolean;
-  v_forced  uuid;
-  v_phase   int;
-  v_ids     uuid[];
+  v_preview  boolean;
+  v_campaign uuid;
+  v_forced   uuid;
+  v_phase    int;
+  v_ids      uuid[];
 begin
-  select is_preview into v_preview from game.teams where id = p_team;
+  select is_preview, campaign_id into v_preview, v_campaign from game.teams where id = p_team;
   if v_preview is null then return '{}'; end if;
 
   if v_preview then
@@ -331,13 +361,13 @@ begin
   if not game.team_gate_open(p_team) then return '{}'; end if;
 
   select min(sp.phase) into v_phase
-  from game.stage_plan() sp
+  from game.stage_plan(v_campaign) sp
   where not exists (select 1 from game.team_progress g
                     where g.team_id = p_team and g.stage_id = sp.stage_id and g.solved_at is not null);
   if v_phase is null then return '{}'; end if;
 
   select coalesce(array_agg(sp.stage_id order by sp.ord), '{}') into v_ids
-  from game.stage_plan() sp
+  from game.stage_plan(v_campaign) sp
   where sp.phase = v_phase
     and not exists (select 1 from game.team_progress g
                     where g.team_id = p_team and g.stage_id = sp.stage_id and g.solved_at is not null);
@@ -346,7 +376,7 @@ end $$;
 
 create or replace function game.team_current_phase(p_team uuid) returns int
 language sql stable as $$
-  select min(sp.phase) from game.stage_plan() sp
+  select min(sp.phase) from game.stage_plan(game.campaign_of_team(p_team)) sp
   where not exists (select 1 from game.team_progress g
                     where g.team_id = p_team and g.stage_id = sp.stage_id and g.solved_at is not null)
 $$;
@@ -355,6 +385,7 @@ create or replace function game.team_solved_count(p_team uuid) returns int
 language sql stable as $$
   select count(*)::int from game.team_progress g join game.stages s on s.id = g.stage_id
   where g.team_id = p_team and g.solved_at is not null and s.enabled
+    and s.campaign_id = (select campaign_id from game.teams where id = p_team)
 $$;
 
 -- Kept for callers that think in "the current stage": the first available one.
@@ -383,7 +414,7 @@ begin
   if position('{' in v_text) = 0 then return v_text; end if;
   select p.display_name, t.name into v_name, v_team
   from game.players p left join game.teams t on t.id = p.team_id where p.id = p_player;
-  v_total  := game.live_stage_count();
+  v_total  := game.live_stage_count(game.campaign_of_player(p_player));
   v_solved := game.solved_live_count(p_player);
   v_text := replace(v_text, '{player}', coalesce(v_name, ''));
   v_text := replace(v_text, '{teammate}', coalesce(nullif(game.teammate_names(p_player), ''), 'your teammate'));

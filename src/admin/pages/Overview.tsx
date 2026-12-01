@@ -4,10 +4,11 @@ import { useNavigate } from 'react-router';
 import { ADMIN_PATH } from '../../config';
 import { Badge, Button, Card, CardSection, CenteredSpinner, EmptyState } from '../../ui';
 import { useDashboard } from '../api';
+import { themeModule } from '../../themes/registry';
 import { ActivityFeed } from '../components/ActivityFeed';
 import { PageHeader, Tile } from '../components/bits';
 import { ComposeMessage } from '../components/ComposeMessage';
-import { TeamCard } from './Teams';
+import { TeamsByPuzzle } from './Teams';
 import s from '../admin.module.css';
 
 export function Overview() {
@@ -22,7 +23,8 @@ export function Overview() {
   const shown = real.length ? [...real, ...d.teams.filter((t) => t.isTest && t.unlockedAt && !t.completedAt)] : d.teams;
   const playerName = (id: string | null) => d.players.find((p) => p.id === id)?.displayName ?? 'Someone';
   const teamName = (id: string | null) => d.teams.find((t) => t.id === id)?.name ?? 'A team';
-  const stageTitle = (id: string | null) => d.stages.find((x) => x.id === id)?.title ?? 'a deleted stage';
+  const stageTitle = (id: string | null) => (id && d.stageTitles?.[id]) || 'a deleted stage';
+  const theme = themeModule(d.campaign.theme);
 
   return (
     <>
@@ -35,7 +37,7 @@ export function Overview() {
             </Badge>
           </>
         }
-        description={`Everything updates on its own every few seconds. ${d.settings.playMode === 'board' ? 'Board mode: teams see every challenge in their current section at once.' : 'Path mode: one stage at a time.'}`}
+        description={`Everything updates on its own every few seconds. ${d.campaigns.length > 1 ? `${d.campaigns.length} puzzles running — teams are grouped by the puzzle they play.` : d.campaign.playMode === 'board' ? 'Board mode: teams see every challenge in their current section at once.' : 'Path mode: one stage at a time.'}`}
         actions={
           <Button icon={<Send />} onClick={() => setCompose({ open: true })} disabled={!d.players.length}>
             Send a message
@@ -46,7 +48,7 @@ export function Overview() {
       <div className={s.tiles}>
         <Tile icon={<Users />} label="Teams" value={real.length} sub={`${d.teams.length - real.length} playtest · ${d.players.length} players`} />
         <Tile icon={<Wifi />} label="Playing now" value={d.players.filter((p) => p.active).length} sub={`${d.players.filter((p) => p.online).length} online`} />
-        <Tile icon={<ListOrdered />} label="Live stages" value={live.length} sub={`${d.stages.length - live.length} draft${d.stages.length - live.length === 1 ? '' : 's'}`} />
+        <Tile icon={<ListOrdered />} label="Live stages" value={live.length} sub={`in ${d.campaign.name} (${theme.label}) · ${d.stages.length - live.length} draft${d.stages.length - live.length === 1 ? '' : 's'}`} />
         <Tile icon={<Flag />} label="Finished" value={d.teams.filter((t) => t.completedAt).length} sub="teams" />
       </div>
 
@@ -67,11 +69,7 @@ export function Overview() {
               />
             </Card>
           ) : (
-            <div className={s.teamGrid}>
-              {shown.map((t) => (
-                <TeamCard key={t.id} t={t} d={d} />
-              ))}
-            </div>
+            <TeamsByPuzzle d={d} teams={shown} />
           )}
           {d.stages.length === 0 && (
             <Card style={{ marginTop: 16 }}>
