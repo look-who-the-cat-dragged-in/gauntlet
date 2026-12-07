@@ -11,7 +11,9 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:watch": "vitest",
-    "db:bundle": "node scripts/bundle-sql.mjs"
+    "db:bundle": "node scripts/bundle-sql.mjs",
+    "new:stage": "node scripts/new-plugin.mjs stage",
+    "new:theme": "node scripts/new-plugin.mjs theme"
   },
   "engines": {
     "node": ">=20"

@@ -1,6 +1,6 @@
 import { Gavel } from 'lucide-react';
 import { lazy } from 'react';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 import { MANAGER_DECK, MANAGER_METERS } from './deck';
 
 /**
@@ -16,9 +16,11 @@ import type { DecisionsPublic, DecisionsSecret, DecisionsView } from './types';
 export default defineStage<DecisionsPublic, DecisionsSecret, DecisionsView>({
   type: 'decisions',
   label: 'Decisions',
-  description: 'You’re the boss: people bring you problems, you pick what to do, and the meters move. Keep everyone happy enough to the end of the run. Write your own cards full of family stories.',
+  description: 'You’re the boss: people bring you problems, you pick what to do, and the meters move. Keep everyone happy enough to the end of the run. Write your own cards.',
   icon: Gavel,
   hue: 25,
+  category: 'logic',
+  order: 4,
   chrome: 'standard',
   width: 'narrow',
   hasBody: true,

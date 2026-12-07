@@ -73,6 +73,20 @@ begin
   return (s * 48271) % 2147483647;
 end $$;
 
+-- Deterministic random number in [0, 1) for (seed, k, j) — the SQL mirror of
+-- hashRand() in src/lib/prng.ts (exported by the plugin SDK). Timed games use
+-- it to replay a server-issued seed exactly. Pure and shared by any type.
+create or replace function game.hash_rand(p_seed bigint, p_k bigint, p_j int) returns float8
+language sql immutable parallel safe as $$
+  select game.hash31(p_seed + p_k * 7919 + p_j * 104729)::float8 / 2147483647.0
+$$;
+
+-- The same function under the name the first types used for it.
+create or replace function game.click_rand(p_seed bigint, p_k bigint, p_j int) returns float8
+language sql immutable parallel safe as $$
+  select game.hash_rand(p_seed, p_k, p_j)
+$$;
+
 -- Keys & answers -------------------------------------------------------------
 
 -- Access keys are case-insensitive and ignore spaces/punctuation, so
@@ -180,9 +194,11 @@ $$;
 -- answer "which puzzle?" from whatever id is at hand.
 
 -- The first puzzle: where anything created without a puzzle goes.
+-- The puzzle used when a call doesn't name one: the first that isn't archived
+-- (or the first of all, if every puzzle is archived).
 create or replace function game.default_campaign() returns uuid
 language sql stable as $$
-  select id from game.campaigns order by position, created_at limit 1
+  select id from game.campaigns order by archived, position, created_at limit 1
 $$;
 
 create or replace function game.campaign_of_team(p_team uuid) returns uuid
@@ -205,7 +221,7 @@ language sql as $$
   update game.teams set revision = revision + 1 where id = p_team;
 $$;
 
--- Names of everyone on the player's team except them: "Jess" / "Jess & Sam".
+-- Names of everyone on the player's team except them: "Alex" / "Alex & Jordan".
 create or replace function game.teammate_names(p_player uuid) returns text
 language sql stable as $$
   select coalesce(string_agg(o.display_name, ' & ' order by o.created_at), '')
@@ -521,6 +537,7 @@ end $$;
 --   game.act_<type>(stage uuid, player uuid, action text, payload jsonb) → jsonb
 --                                                        (must include "solved")
 --   game.live_<type>(stage uuid, player uuid) → jsonb   (GM-only live state)
+--   game.meta_<type>(s game.stages) → jsonb             (GM-only config facts)
 -- `player` is the person acting; their team's shared state is reached through
 -- game.progress_state(player, stage). Adding a new puzzle type never requires
 -- touching this file.
@@ -557,6 +574,21 @@ begin
     return game.progress_state(p_player, p_stage.id) - 'members';
   end if;
   execute format('select game.%I($1, $2)', 'live_' || p_stage.type) into v using p_stage.id, p_player;
+  return coalesce(v, '{}'::jsonb);
+end $$;
+
+-- Optional extra facts about a stage's config for the control panel — e.g. a
+-- word count of secret text the editor shouldn't download. A type opts in by
+-- defining game.meta_<type>(s game.stages) → jsonb; the result reaches the
+-- editor as EditorProps.meta and summarize()/issues()/estimate() as `meta`.
+create or replace function game.dispatch_meta(p_stage game.stages) returns jsonb
+language plpgsql stable as $$
+declare v jsonb;
+begin
+  if to_regprocedure(format('game.%I(game.stages)', 'meta_' || p_stage.type)) is null then
+    return '{}'::jsonb;
+  end if;
+  execute format('select game.%I($1)', 'meta_' || p_stage.type) into v using p_stage;
   return coalesce(v, '{}'::jsonb);
 end $$;
 

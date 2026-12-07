@@ -235,14 +235,14 @@ export function StageEditor() {
               value={draft.config}
               onChange={setConfig}
               meta={stage.meta}
-              campaign={campaign ? { id: campaign.id, name: campaign.name, theme: campaign.theme, themeConfig } : undefined}
+              campaign={campaign ? { id: campaign.id, name: campaign.name, theme: campaign.theme, themeConfig, cast: theme.cast?.(themeConfig) ?? [] } : undefined}
             />
           </Suspense>
           {PlacementEditor && campaign && (
             <CardSection
-              title={`In the ${theme.label.toLowerCase()}`}
+              title="Where it sits"
               icon={<MapPinned />}
-              description={`Where this challenge lives in “${campaign.name}”. Players see this, so keep answers out of it.`}
+              description={`Its place in “${campaign.name}” (${theme.label} style). Players see this, so keep answers out of it.`}
             >
               <Suspense fallback={<CenteredSpinner />}>
                 <PlacementEditor config={themeConfig} value={draft.placement} onChange={(placement) => setDraft({ ...draft, placement })} stageTitle={draft.title} section={section} />

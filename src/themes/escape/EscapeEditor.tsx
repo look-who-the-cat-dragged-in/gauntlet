@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { Button, CardSection, Field, IconButton, Input, Row, Select, Stack } from '../../ui';
-import type { ConfigEditorProps, EscapeConfig, Floor, RoomStyle } from '../types';
+import type { ConfigEditorProps } from '../types';
+import type { EscapeConfig, Floor, RoomStyle } from './types';
 import { defaultEscapeConfig } from './index';
 import { ROOM_STYLES } from './objects';
 import { Room } from './Room';

@@ -1,6 +1,7 @@
 import { mediaUrl } from '../../lib/backend';
 import { Avatar } from '../avatar/Avatar';
-import type { IslandConfig, IslandPlacement, ThemeBannerProps } from '../types';
+import type { ThemeBannerProps } from '../types';
+import type { IslandConfig, IslandPlacement } from './types';
 import s from './island.module.css';
 
 /** Above a challenge: the resident who asked for it, repeating their request. */

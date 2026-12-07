@@ -1,37 +1,12 @@
-import { Dices, Egg } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button, Dialog, Field, Input, Select, Stack, Switch } from '../../ui';
 import { adminApi, campaignName, useDashboard, useGmMutation, type TeamSummary } from '../api';
 import { playerLink } from './ActivityFeed';
-import { DuckKeyDialog } from './DuckKey';
+import { KeyInput } from './KeyInput';
 
-export function randomKey(len = 7): string {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const bytes = crypto.getRandomValues(new Uint8Array(len));
-  return [...bytes].map((b) => alphabet[b % alphabet.length]).join('');
-}
-
-/** A key field with "Random" and "From ducks" helpers. */
-export function KeyInput({ value, onChange, autoFocus }: { value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
-  const [ducks, setDucks] = useState(false);
-  return (
-    <>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <div style={{ flex: '1 1 160px' }}>
-          <Input value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} mono placeholder="PGRYYGPBOW" spellCheck={false} autoComplete="off" autoFocus={autoFocus} />
-        </div>
-        <Button icon={<Egg />} onClick={() => setDucks(true)}>
-          From ducks
-        </Button>
-        <Button icon={<Dices />} onClick={() => onChange(randomKey())}>
-          Random
-        </Button>
-      </div>
-      <DuckKeyDialog open={ducks} onOpenChange={setDucks} onUse={onChange} />
-    </>
-  );
-}
+/** Kept for older imports — the key field now lives in ./KeyInput. */
+export { KeyInput };
 
 const NEW_TEAM = '__new__';
 
@@ -103,7 +78,7 @@ export function NewPlayerDialog({
     >
       <Stack gap={14}>
         <Field label="Name" hint="Shown in the game and in tokens like {player} and {teammate}.">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Sam" autoFocus />
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="First name" autoFocus />
         </Field>
         <Field label="Username" hint="Lowercase letters, numbers, dots or dashes.">
           <Input
@@ -112,7 +87,7 @@ export function NewPlayerDialog({
               setTouched(true);
               setUsername(e.target.value.toLowerCase());
             }}
-            placeholder="sam"
+            placeholder="firstname"
             autoCapitalize="none"
             spellCheck={false}
           />
@@ -135,7 +110,7 @@ export function NewPlayerDialog({
         {team === NEW_TEAM && (
           <>
             <Field label="Team name">
-              <Input value={teamName} onChange={(e) => setTeamName(e.target.value)} placeholder={name ? `${name}’s team` : 'Sam & Jess'} />
+              <Input value={teamName} onChange={(e) => setTeamName(e.target.value)} placeholder={name ? `${name}’s team` : 'Team name'} />
             </Field>
             {(dash.data?.campaigns.length ?? 0) > 1 && (
               <Field label="Puzzle" hint="Which puzzle the new team plays.">

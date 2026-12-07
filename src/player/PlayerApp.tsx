@@ -13,12 +13,13 @@ export function PlayerApp() {
   const [ended, setEnded] = useState<string | null>(null);
 
   useEffect(() => {
-    // Easter egg for anyone poking around in the dev tools.
-    if (!(window as { __quacked?: boolean }).__quacked) {
-      (window as { __quacked?: boolean }).__quacked = true;
+    // A note for anyone poking around in the dev tools (printed once per page load).
+    const w = window as { __devNote?: boolean };
+    if (!w.__devNote) {
+      w.__devNote = true;
       console.log(
-        '%c🦆 Quack.%c\nThe answers aren’t in here — they live in the database and never come down the wire.\nNice try though. Back to the puzzles.',
-        'font-size:20px;font-weight:700',
+        '%cLooking for answers?%c\nThey live in the database and never come down the wire. Back to the puzzles.',
+        'font-size:16px;font-weight:700',
         'font-size:12px;color:#877f71',
       );
     }

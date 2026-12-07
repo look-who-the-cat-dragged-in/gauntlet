@@ -1,7 +1,7 @@
 import { Footprints } from 'lucide-react';
 import { lazy } from 'react';
 import { DEFAULT_PHYSICS, estimateSecondsToScore, normalizePhysics, type RunnerPhysics } from './engine/physics';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 
 export interface RunnerPublic {
   body: string;
@@ -25,6 +25,8 @@ export default defineStage<RunnerPublic, Record<string, never>, RunnerView>({
   description: 'An endless runner. Jump and duck past obstacles to hit a target score in a single run. Every run is replayed on the server.',
   icon: Footprints,
   hue: 12,
+  category: 'action',
+  order: 1,
   chrome: 'standard',
   width: 'wide',
   hasBody: true,

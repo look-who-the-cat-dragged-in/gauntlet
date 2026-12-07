@@ -1,6 +1,6 @@
 import { ArrowUpDown } from 'lucide-react';
 import { lazy } from 'react';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 import { INGREDIENT_FOODS } from './foods';
 
 /**
@@ -25,6 +25,8 @@ export default defineStage<OUPublic, OUSecret, OUView>({
   description: 'Over or under? A streak game against a list of numbers — out of the box, how many ingredients are in everyday foods. Get 10 in a row.',
   icon: ArrowUpDown,
   hue: 95,
+  category: 'logic',
+  order: 5,
   chrome: 'standard',
   width: 'narrow',
   hasBody: true,

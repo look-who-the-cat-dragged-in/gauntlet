@@ -1,6 +1,6 @@
 import { ScrollText } from 'lucide-react';
 import { lazy } from 'react';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 
 export interface WordwallPublic {
   body: string;
@@ -35,6 +35,8 @@ export default defineStage<WordwallPublic, WordwallSecret, WordwallView>({
   description: 'An enormous block of text. Find word number N by counting. Rendered so it can’t be searched, selected or copied.',
   icon: ScrollText,
   hue: 95,
+  category: 'words',
+  order: 5,
   chrome: 'standard',
   width: 'wide',
   hasBody: true,

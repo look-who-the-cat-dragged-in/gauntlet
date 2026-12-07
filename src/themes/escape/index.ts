@@ -1,7 +1,9 @@
 import { DoorClosed } from 'lucide-react';
 import { lazy } from 'react';
-import type { EscapeConfig, EscapePlacement, ThemeModule } from '../types';
+import { defineTheme } from '../../sdk/define';
 import { objectInfo } from './objects';
+import { starters } from './starters';
+import type { EscapeConfig, EscapePlacement } from './types';
 
 export function defaultEscapeConfig(): EscapeConfig {
   return {
@@ -20,15 +22,23 @@ export function defaultEscapeConfig(): EscapeConfig {
  * Escape room — a building, one floor per section (checkpoints on the Stages
  * page start a new floor). Each challenge is an object in the room. Clear a
  * room and the door opens to the next floor.
+ *
+ * Hooks used: Board, Banner, ConfigEditor, PlacementEditor,
+ * describePlacement, starters.
  */
-const escape: ThemeModule<EscapeConfig> = {
+export default defineTheme<EscapeConfig>({
   id: 'escape',
   label: 'Escape room',
   description: 'A locked building, one floor per section. Every challenge hides inside an object — click it, solve it, and clear the room to unlock the stairs.',
   icon: DoorClosed,
   hue: 280,
-  boardOnly: true,
+  order: 20,
+  version: '1.0.0',
+  author: 'Built-in',
+  // Floors are cleared object by object, so it's always a board.
+  requires: { playMode: 'board' },
   defaultConfig: defaultEscapeConfig,
+  starters,
   Board: lazy(() => import('./EscapeBoard')),
   Banner: lazy(() => import('./EscapeBanner')),
   ConfigEditor: lazy(() => import('./EscapeEditor')),
@@ -38,5 +48,4 @@ const escape: ThemeModule<EscapeConfig> = {
     const what = p.label?.trim() || (p.object ? objectInfo(p.object).label : null);
     return [floor, what].filter(Boolean).join(' · ') || null;
   },
-};
-export default escape;
+});

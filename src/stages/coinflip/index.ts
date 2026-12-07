@@ -1,6 +1,6 @@
 import { Coins } from 'lucide-react';
 import { lazy } from 'react';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 import { expectedFlips, summarize } from './odds';
 
 export interface CoinPublic {
@@ -27,6 +27,8 @@ export default defineStage<CoinPublic, CoinSecret, CoinView>({
   description: 'Call heads or tails. The server flips. Get the call right N times in a row — one miss resets the streak.',
   icon: Coins,
   hue: 45,
+  category: 'action',
+  order: 7,
   chrome: 'standard',
   width: 'narrow',
   hasBody: true,

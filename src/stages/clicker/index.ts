@@ -1,6 +1,6 @@
 import { MousePointerClick } from 'lucide-react';
 import { lazy } from 'react';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 import type { ClickerSize } from './layout';
 
 export interface ClickerPublic {
@@ -33,6 +33,8 @@ export default defineStage<ClickerPublic, ClickerSecret, ClickerView>({
   description: 'Click a button N times. It jumps somewhere new after every click. Optional random sizes; progress can survive leaving — or not.',
   icon: MousePointerClick,
   hue: 330,
+  category: 'action',
+  order: 6,
   chrome: 'immersive',
   width: 'wide',
   hasBody: true,

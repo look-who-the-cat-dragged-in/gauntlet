@@ -1,6 +1,6 @@
 import { Sparkles } from 'lucide-react';
 import { lazy } from 'react';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 
 /**
  * Catch — glowing specks blink in and out of existence; tap them before they
@@ -32,6 +32,8 @@ export default defineStage<CatchPublic, Record<string, never>, CatchView>({
   description: 'Glowing specks blink in and out — tap them before they vanish and collect enough before time’s up. Decoys optional.',
   icon: Sparkles,
   hue: 40,
+  category: 'action',
+  order: 2,
   chrome: 'standard',
   width: 'wide',
   hasBody: true,

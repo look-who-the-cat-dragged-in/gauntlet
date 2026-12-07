@@ -5,7 +5,7 @@ import { Button } from '../../ui';
 import { Gallery } from '../shared/Gallery';
 import type { ActResult, PlayerStageProps } from '../types';
 import type { GeoView } from './index';
-import { MapView, type Pin, type Tiles } from './MapView';
+import { MapView, type Pin, type Tiles } from '../../ui/map/MapView';
 import { fmtDistance } from './units';
 import s from './geo.module.css';
 

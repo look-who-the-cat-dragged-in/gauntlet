@@ -1,7 +1,7 @@
 import { ScanFace } from 'lucide-react';
 import { lazy } from 'react';
 import type { MediaItem } from '../shared/media';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 
 /**
  * Not a robot — the famously annoying "select every picture with…" test.
@@ -50,6 +50,8 @@ export default defineStage<CaptchaPublic, CaptchaSecret, CaptchaView>({
   description: '“Select every picture with…” — a grid of photos, or one photo cut into tiles. Several rounds; optionally a miss sends them back to the start.',
   icon: ScanFace,
   hue: 220,
+  category: 'media',
+  order: 3,
   chrome: 'standard',
   width: 'narrow',
   hasBody: true,

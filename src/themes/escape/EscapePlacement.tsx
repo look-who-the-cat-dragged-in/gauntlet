@@ -1,6 +1,7 @@
 import type { PointerEvent } from 'react';
 import { Button, Field, Input, Stack } from '../../ui';
-import type { EscapeConfig, EscapePlacement as P, ObjectKind, PlacementEditorProps } from '../types';
+import type { PlacementEditorProps } from '../types';
+import type { EscapeConfig, EscapePlacement as P, ObjectKind } from './types';
 import { floorConfig } from './layout';
 import { OBJECTS, ObjectArt, objectInfo } from './objects';
 import { Room } from './Room';

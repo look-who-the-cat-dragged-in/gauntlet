@@ -1,7 +1,7 @@
 import { Signpost } from 'lucide-react';
 import { lazy } from 'react';
 import type { MediaItem } from '../shared/media';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 
 export type InterstitialTone = 'calm' | 'taunt' | 'celebrate';
 
@@ -28,6 +28,8 @@ export default defineStage<InterstitialPublic, Record<string, never>, Interstiti
   description: 'A message page between puzzles — progress updates, taunts, a breather. Solved by tapping the button.',
   icon: Signpost,
   hue: 210,
+  category: 'story',
+  order: 2,
   chrome: 'immersive',
   width: 'narrow',
   hasBody: false,

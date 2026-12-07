@@ -702,20 +702,9 @@
   flex-direction: column;
   gap: 22px;
 }
-.groupHead {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
-}
 .groupTitle {
   font-weight: 620;
   font-size: 14.5px;
-}
-.groupDesc {
-  font-size: 12.5px;
-  color: var(--text-3);
-  line-height: 1.4;
 }
 .templateGrid {
   display: grid;
@@ -1365,39 +1354,6 @@
   cursor: pointer;
   outline: none;
 }
-.themePick {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
-  gap: 10px;
-}
-.themeOption {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 14px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color var(--dur), box-shadow var(--dur);
-}
-.themeOption svg {
-  width: 22px;
-  height: 22px;
-}
-.themeOption span {
-  font-size: 12.5px;
-  color: var(--text-3);
-  line-height: 1.4;
-}
-.themeOn {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
 .puzzleGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
@@ -1457,4 +1413,45 @@
 .placementLine {
   font-size: 12px;
   color: var(--text-3);
+}
+
+/* ---------- Library ---------- */
+.navQuiet {
+  height: 32px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.libraryMeta {
+  font-size: 12.5px;
+  color: var(--text-3);
+  margin-top: 6px;
+}
+/* Add-stage picker: compact type grid */
+.typePickGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+}
+.typePick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.typePick:hover {
+  border-color: var(--border-strong, var(--text-3));
+  background: var(--surface-hover);
+}
+.typePick:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }

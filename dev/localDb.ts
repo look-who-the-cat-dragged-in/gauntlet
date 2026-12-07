@@ -93,6 +93,13 @@ export class LocalDb {
     });
   }
 
+  /** Run a superuser SQL script (several statements, $$ bodies allowed). For tests. */
+  async exec(script: string): Promise<void> {
+    await this.serial(async () => {
+      await this.pg.exec(script);
+    });
+  }
+
   /** Superuser SQL, for tests that need to poke at internals. */
   async sql<T = Record<string, unknown>>(query: string, params: unknown[] = []): Promise<T[]> {
     return this.serial(async () => (await this.pg.query<T>(query, params)).rows);

@@ -1,6 +1,6 @@
 import { LayoutGrid } from 'lucide-react';
 import { lazy } from 'react';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 
 /**
  * Mini crossword — a small grid (5×5 is the classic), your own clues. The
@@ -43,6 +43,8 @@ export default defineStage<CrosswordPublic, CrosswordSecret, CrosswordView>({
   description: 'A little crossword with your own clues — perfect for inside jokes. Letters save as they type.',
   icon: LayoutGrid,
   hue: 210,
+  category: 'words',
+  order: 3,
   chrome: 'standard',
   width: 'narrow',
   hasBody: true,

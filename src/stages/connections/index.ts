@@ -1,6 +1,6 @@
 import { Grid3x3 } from 'lucide-react';
 import { lazy } from 'react';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 
 /**
  * Connections — sixteen words, four hidden groups of four. Pick four that
@@ -40,6 +40,8 @@ export default defineStage<ConnPublic, ConnSecret, ConnView>({
   description: 'Sixteen words, four secret groups of four. Find the links — four mistakes and the board resets.',
   icon: Grid3x3,
   hue: 280,
+  category: 'words',
+  order: 4,
   chrome: 'standard',
   width: 'narrow',
   hasBody: true,

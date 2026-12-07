@@ -1,6 +1,6 @@
 import { Armchair } from 'lucide-react';
 import { lazy } from 'react';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 
 /**
  * Seat finder — a busy train car / restaurant / park, people constantly
@@ -58,6 +58,8 @@ export default defineStage<SeatPublic, Record<string, never>, SeatView>({
   description: 'A packed train, restaurant or park where people constantly stand up and sit back down. Grab free seats for the whole party before time runs out. Levels get busier.',
   icon: Armchair,
   hue: 350,
+  category: 'logic',
+  order: 6,
   chrome: 'standard',
   width: 'wide',
   hasBody: true,

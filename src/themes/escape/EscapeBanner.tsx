@@ -1,4 +1,5 @@
-import type { EscapeConfig, EscapePlacement, ThemeBannerProps } from '../types';
+import type { ThemeBannerProps } from '../types';
+import type { EscapeConfig, EscapePlacement } from './types';
 import { ObjectArt, objectInfo } from './objects';
 import s from './escape.module.css';
 

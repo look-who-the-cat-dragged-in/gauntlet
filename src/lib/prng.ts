@@ -23,7 +23,7 @@ export function hash31(x: number): number {
   return pm(s);
 }
 
-/** Position-addressable random float in (0, 1). Mirrors `game.click_rand`. */
+/** Position-addressable random float in (0, 1). Mirrors `game.hash_rand` (alias `game.click_rand`). */
 export function hashRand(seed: number, k: number, j: number): number {
   return hash31(seed + k * 7919 + j * 104729) / PM_MODULUS;
 }

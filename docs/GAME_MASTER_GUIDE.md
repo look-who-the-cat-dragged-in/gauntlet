@@ -4,23 +4,26 @@ Everything here is also under **Guide** in the control panel.
 
 ## Puzzles (several at once)
 
-One site can run **several puzzles at the same time** — say one for your brother and his girlfriend, one for Mom & Dad, and one for your sister and your wife — each with its own challenges, look, finish screen and hidden prize.
+One site can run **several puzzles at the same time** — one per team, say — each with its own challenges, look, finish screen and hidden prize.
 
-- **Puzzles → New puzzle.** Name it (only you see the name), pick a **theme**, and optionally start from a **starter set** of challenges or a **copy** of another puzzle (stages come across as drafts; the prize location never does).
+- **Puzzles → New puzzle.** Name it (only you see the name), pick a **style**, and optionally start from the style's **starter challenges** or a **copy** of another puzzle (stages come across as drafts; the prize location never does).
 - **Every team plays exactly one puzzle.** Choose it when you make the team; move a team later from its settings (what they did in the old puzzle is kept if you move them back).
 - The **switcher** at the top of the sidebar picks which puzzle the **Stages** page edits. **Overview** and **Teams** show everyone, grouped by puzzle.
 - A stage's **⋯ → Copy to “…”** reuses a challenge in another puzzle.
-- **Settings** is now just the site-wide bits (sign-in screen, default guess limit). Each puzzle's title, theme, finish screen and **finale** are on its own page under **Puzzles**.
+- **Settings** is now just the site-wide bits (sign-in screen, default guess limit). Each puzzle's title, style, finish screen and **finale** are on its own page under **Puzzles**.
+- **When it's over, Archive it** (on its page). Archived puzzles leave the puzzle list and switcher but keep everything; find them under **Library → Previous puzzles** (bottom of the sidebar) to restore, or to copy as next year's starting point.
 
-### Themes
+### Styles
 
-| Theme | What players see | What you set up |
+A puzzle's **style** decides how its board looks — never its answers. Styles are plugins: **Library → Styles** lists every one installed. The built-in ones:
+
+| Style | What players see | What you set up |
 | --- | --- | --- |
-| **Classic** | The original board of challenge cards (or one stage at a time in path mode). | Nothing extra. |
+| **Classic** | A board of challenge cards (or one stage at a time in path mode). | Nothing extra. |
 | **Island life** | A little island. Each challenge is a **resident** with a “!” over their head; tap them and they explain what's wrong. Solving it gives them a heart, can **build something** on the island (a lighthouse, a hot tub, a rocket…) and fills the **happiness meter**. Challenges nobody asks for go on the notice board. | Under the puzzle: the island's name, sky and **residents** (build each one from parts — hair, face, outfit, accessories — or give them a **photo face**). On each stage: **who asks**, what they say, what they say afterwards, and what it builds. |
 | **Escape room** | A locked building, one **floor** per section. Each challenge hides inside an **object** in the room (a safe, a painting, the espresso machine…); inspect it, solve it, and once the room is clear the door opens to the next floor. Later floors stay secret until they're reached. | Under the puzzle: the building and its **floors** (name, room style, arrival line). On each stage: the **object**, its name, what's written on it, and where it stands (click in the room). **Checkpoints** on the Stages page start each new floor. |
 
-Island and escape puzzles are always played as a board, so teammates can split up.
+Some styles require settings (island and escape puzzles are always played as a board; the island always shows the stage total). Those switches are locked on the puzzle's page.
 
 ## Teams
 
@@ -34,7 +37,7 @@ Every player belongs to a **team**, and **progress belongs to the team**. Whoeve
 
 With this on, a team's challenges stay locked until **every member has signed in at least once**. The first person in sees *“Waiting for …”* (plus the note from Settings) and the page unlocks by itself the moment the last teammate signs in. The team's clock starts then.
 
-Use it to make sure nobody can start before both presents are open.
+Use it to make sure nobody can start before everyone is ready.
 
 ### Playtest teams
 
@@ -194,10 +197,10 @@ A streak game: “Fig bars — over or under 12.5 ingredients?” (or head-to-he
 You're the boss: people bring problems one at a time, each choice moves a few meters (morale, budget…). Survive the run with the goal meter high enough. The starter deck is office life — rewrite it with Dad's stories. Effects stay hidden until a choice is made.
 
 ### Find it
-Upload photos with something (or someone — say, Tung Tung Tung Sahur) hidden in them and **paint over** where it is; zoom in to paint something tiny. Players pinch to zoom and tap when they spot it. Taps within one cell count.
+Upload photos with something (or someone) hidden in them and **paint over** where it is; zoom in to paint something tiny. Players pinch to zoom and tap when they spot it. Taps within one cell count.
 
 ### The lineup
-A row of fidgeting people; one keeps **scratching**. Find them — each round is subtler, and a wrong guess resets the streak. In an island puzzle, use the residents as suspects.
+A row of fidgeting people; one keeps **scratching**. Find them — each round is subtler, and a wrong guess resets the streak. If the puzzle's style has characters (island residents, say), use them as suspects.
 
 ### Seat finder
 A packed train / restaurant / park where people keep standing up and someone immediately sits back down. Tap seats the instant they're free to save them for the whole party, before time runs out; levels get busier. Each level can hide **odd spots** — not seats, but… you *could* sit there (a slab by the trees, the step by the door). Every claimed seat is re-checked on the server against the same timetable.
@@ -222,8 +225,8 @@ Site-wide:
 - **Reset everyone's progress**, in every puzzle (asks you to type RESET).
 
 Per puzzle (**Puzzles → the puzzle**):
-- Name (yours), title and tagline (theirs), **theme** and its setup (residents / floors).
-- **How it's played:** board or path (classic only), target time, the waiting-screen note, stage numbers and totals.
+- Name (yours), title and tagline (theirs), **style** and its setup (residents / floors).
+- **How it's played:** board or path (unless the style decides), target time, the waiting-screen note, stage numbers and totals.
 - The finish screen's headline, message (tokens work) and an optional image.
 - **The finale:** the prize location, heading, note and map link.
-- **Reset this puzzle's teams**, or **delete** the puzzle once no team plays it.
+- **Archive** it when it's over, **reset this puzzle's teams**, or **delete** the puzzle once no team plays it.

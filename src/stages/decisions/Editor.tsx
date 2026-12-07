@@ -2,7 +2,6 @@ import { Plus, Trash2 } from 'lucide-react';
 import { Button, CardSection, Field, IconButton, Input, NumberInput, Row, Select, Stack, Switch } from '../../ui';
 import { Callout } from '../shared/EditorKit';
 import { newId } from '../shared/play';
-import type { IslandConfig } from '../../themes/types';
 import type { EditorProps } from '../types';
 import type { DecisionCard, DecisionsPublic, DecisionsSecret, Meter } from './index';
 import g from '../shared/games.module.css';
@@ -11,7 +10,8 @@ export default function DecisionsEditor({ value, onChange, campaign }: EditorPro
   const p = value.public;
   const cards = value.secret.cards ?? [];
   const meters = p.meters ?? [];
-  const residents = campaign?.theme === 'island' ? ((campaign.themeConfig as IslandConfig).residents ?? []) : [];
+  // Characters lent by the puzzle's style (empty for styles without any).
+  const cast = (campaign?.cast ?? []).filter((c) => c.look);
   const setP = (patch: Partial<DecisionsPublic>) => onChange({ ...value, public: { ...p, ...patch } });
   const setCards = (next: DecisionCard[]) => onChange({ ...value, secret: { cards: next } });
   const setCard = (id: string, patch: Partial<DecisionCard>) => setCards(cards.map((c) => (c.id === id ? { ...c, ...patch } : c)));
@@ -84,10 +84,10 @@ export default function DecisionsEditor({ value, onChange, campaign }: EditorPro
                 <div style={{ width: 70 }}>
                   <Input value={c.emoji} onChange={(e) => setCard(c.id, { emoji: e.target.value })} aria-label="Emoji" />
                 </div>
-                {residents.length > 0 && (
-                  <Select value="" onChange={(e) => { const r = residents.find((x) => x.id === e.target.value); if (r) setCard(c.id, { who: c.who || r.name, look: r.look }); }} style={{ width: 150 }}>
-                    <option value="">Resident look…</option>
-                    {residents.map((r) => (
+                {cast.length > 0 && (
+                  <Select value="" onChange={(e) => { const r = cast.find((x) => x.id === e.target.value); if (r) setCard(c.id, { who: c.who || r.name, look: r.look }); }} style={{ width: 150 }}>
+                    <option value="">Character look…</option>
+                    {cast.map((r) => (
                       <option key={r.id} value={r.id}>
                         {r.name}
                       </option>

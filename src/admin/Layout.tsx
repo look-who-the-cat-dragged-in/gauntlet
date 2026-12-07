@@ -1,5 +1,5 @@
 import * as D from '@radix-ui/react-dialog';
-import { BookOpen, ExternalLink, LayoutDashboard, ListOrdered, LogOut, Menu as MenuIcon, MessageSquare, Monitor, Moon, Puzzle, Settings, Sun, Users } from 'lucide-react';
+import { BookOpen, ExternalLink, LayoutDashboard, Library, ListOrdered, LogOut, Menu as MenuIcon, MessageSquare, Monitor, Moon, Puzzle, Settings, Sun, Users } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import { ADMIN_PATH, BASE_URL } from '../config';
@@ -8,6 +8,7 @@ import { IconButton, Menu } from '../ui';
 import { Emblem } from '../ui/Emblem';
 import { useDashboard } from './api';
 import { PuzzleSwitcher } from './pages/Puzzles';
+import { useStyleRequirements } from './puzzles';
 import type { ThemePref } from './theme';
 import s from './admin.module.css';
 
@@ -21,6 +22,12 @@ const NAV = [
   { to: 'guide', label: 'Guide', icon: BookOpen },
 ];
 
+/**
+ * Pages reached from the sidebar footer rather than the main nav: reference
+ * material you rarely need while building a puzzle.
+ */
+const FOOT_NAV = [{ to: 'library', label: 'Library', icon: Library }];
+
 export function Layout({ email, theme, setTheme, children }: { email: string; theme: ThemePref; setTheme: (t: ThemePref) => void; children: ReactNode }) {
   const dash = useDashboard();
   const [drawer, setDrawer] = useState(false);
@@ -29,6 +36,8 @@ export function Layout({ email, theme, setTheme, children }: { email: string; th
   const campaigns = dash.data?.campaigns ?? [];
   const online = dash.data?.players.filter((p) => p.active).length ?? 0;
   const gameUrl = BASE_URL;
+  // Puzzles always meet their style's requirements (see ThemeModule.requires).
+  useStyleRequirements(dash.data?.campaigns);
 
   const nav = (
     <>
@@ -54,6 +63,17 @@ export function Layout({ email, theme, setTheme, children }: { email: string; th
   const themeIcon = theme === 'dark' ? <Moon /> : theme === 'light' ? <Sun /> : <Monitor />;
   const foot = (
     <div className={s.sideFoot}>
+      {FOOT_NAV.map(({ to, label, icon: Icon }) => (
+        <NavLink
+          key={to}
+          to={`/${ADMIN_PATH}/${to}`}
+          className={({ isActive }) => [s.navItem, s.navQuiet, isActive && s.active].filter(Boolean).join(' ')}
+          onClick={() => setDrawer(false)}
+        >
+          <Icon />
+          {label}
+        </NavLink>
+      ))}
       <a className={s.navItem} href={gameUrl} target="_blank" rel="noreferrer">
         <ExternalLink />
         Open the game
@@ -107,7 +127,9 @@ export function Layout({ email, theme, setTheme, children }: { email: string; th
               </D.Content>
             </D.Portal>
           </D.Root>
-          <div className={s.topTitle}>{NAV.find((n) => n.to && location.pathname.includes(`/${n.to}`))?.label ?? (location.pathname.includes('/players') ? 'Teams' : 'Overview')}</div>
+          <div className={s.topTitle}>
+            {[...NAV, ...FOOT_NAV].find((n) => n.to && location.pathname.includes(`/${n.to}`))?.label ?? (location.pathname.includes('/players') ? 'Teams' : 'Overview')}
+          </div>
           <Emblem size={26} />
         </header>
         <main className={s.main}>

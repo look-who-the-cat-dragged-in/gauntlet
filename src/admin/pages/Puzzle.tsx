@@ -1,15 +1,17 @@
-import { ExternalLink, MapPin, RotateCcw, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ExternalLink, MapPin, RotateCcw, Trash2 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { ADMIN_PATH } from '../../config';
 import { backend } from '../../lib/backend';
-import { parseLatLng } from '../../stages/geo/units';
+import { parseLatLng } from '../../lib/geo';
 import { Callout, ImageListEditor, MarkdownField } from '../../stages/shared/EditorKit';
-import { themeModule, THEMES } from '../../themes/registry';
-import { Badge, Button, CardSection, CenteredSpinner, ConfirmDialog, EmptyState, Field, Input, NumberInput, Row, Segmented, Stack, Switch, TextArea } from '../../ui';
+import { offeredThemes, themeModule } from '../../themes/registry';
+import type { ThemeModule } from '../../themes/types';
+import { Badge, Button, CardSection, CenteredSpinner, ConfirmDialog, EmptyState, Field, Input, NumberInput, Row, Segmented, Select, Stack, Switch, TextArea } from '../../ui';
 import { adminApi, describeError, useDashboard, useGmMutation, type Campaign } from '../api';
 import { useCampaignId, useSetCampaignId } from '../campaign';
 import { PageHeader } from '../components/bits';
+import { describeRequirements, requirementsPatch } from '../puzzles';
 import s from '../admin.module.css';
 
 // The map library is big; load it only when this page is open.
@@ -39,7 +41,7 @@ const FIELDS: (keyof Campaign)[] = [
 ];
 
 /**
- * One puzzle's settings: what its players see (title, theme, finish screen),
+ * One puzzle's settings: what its players see (title, style, finish screen),
  * how it's played, and where its prize is hidden. Every puzzle has its own.
  */
 export function PuzzleSettingsPage() {
@@ -52,6 +54,9 @@ export function PuzzleSettingsPage() {
   const [draft, setDraft] = useState<Campaign | null>(null);
   const [confirm, setConfirm] = useState<'reset' | 'delete' | null>(null);
   const save = useGmMutation(adminApi.saveCampaign, { success: 'Puzzle saved' });
+  const archive = useGmMutation((cid: string, archived: boolean) => adminApi.saveCampaign(cid, { archived }), {
+    success: (c) => (c.archived ? `“${c.name}” archived — find it in Library → Previous puzzles` : `“${c.name}” restored`),
+  });
   const reset = useGmMutation(adminApi.resetCampaign, { success: 'This puzzle’s teams are back at the start' });
 
   // Editing a puzzle makes it the one the rest of the control panel shows.
@@ -70,6 +75,26 @@ export function PuzzleSettingsPage() {
   const set = (patch: Partial<Campaign>) => setDraft({ ...draft, ...patch });
   const theme = themeModule(draft.theme);
   const { ConfigEditor } = theme;
+  const required = theme.requires ?? {};
+  // The styles on offer, plus the current one even if it has since been retired.
+  const styleChoices = offeredThemes().some((t) => t.id === theme.id) ? offeredThemes() : [theme, ...offeredThemes()];
+  const pickStyle = (t: ThemeModule) =>
+    set({
+      theme: t.id,
+      // First time on a style: start from its default config.
+      themeConfig: draft.theme === t.id ? draft.themeConfig : saved.theme === t.id ? saved.themeConfig : t.defaultConfig(),
+      ...requirementsPatch(t),
+    });
+  const archiveNow = (archived: boolean) =>
+    archive.mutate([saved.id, archived], {
+      onSuccess: (c) => {
+        setDraft(c);
+        if (c.archived) {
+          setCurrent(null);
+          navigate(`/${ADMIN_PATH}/puzzles`);
+        }
+      },
+    });
 
   const remove = async () => {
     try {
@@ -91,48 +116,43 @@ export function PuzzleSettingsPage() {
         actions={<Badge tone="neutral">{theme.label}</Badge>}
       />
       <Stack gap={20}>
+        {saved.archived && (
+          <Callout tone="warn">
+            This puzzle is archived: it’s hidden from the puzzle list and switcher. Its teams can still sign in.{' '}
+            <Button size="sm" icon={<ArchiveRestore />} onClick={() => archiveNow(false)} loading={archive.isPending}>
+              Restore
+            </Button>
+          </Callout>
+        )}
         <CardSection title="Names">
           <Stack>
             <Row>
               <Field label="Puzzle name" hint="Only you see this — it’s how the control panel tells puzzles apart.">
-                <Input value={draft.name} onChange={(e) => set({ name: e.target.value })} placeholder="Mom & Dad" />
+                <Input value={draft.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Team A" />
               </Field>
               <Field label="Title players see" hint="In the header and the browser tab once they’re signed in.">
                 <Input value={draft.title} onChange={(e) => set({ title: e.target.value })} />
               </Field>
             </Row>
             <Field label="Tagline">
-              <Input value={draft.tagline} onChange={(e) => set({ tagline: e.target.value })} placeholder="Every lock has a key." />
+              <Input value={draft.tagline} onChange={(e) => set({ tagline: e.target.value })} placeholder="Optional — a line under the title." />
             </Field>
           </Stack>
         </CardSection>
 
-        <CardSection title="Theme" description="How the board looks. Changing it never changes the challenges or their answers.">
-          <Stack gap={14}>
-            <div className={s.themePick}>
-              {THEMES.map((t) => {
-                const Icon = t.icon;
-                return (
-                  <button
-                    key={t.id}
-                    className={[s.themeOption, draft.theme === t.id && s.themeOn].filter(Boolean).join(' ')}
-                    onClick={() =>
-                      set({
-                        theme: t.id,
-                        // First time on a theme: start from its starter config. Island & escape are board-only.
-                        themeConfig: draft.theme === t.id ? draft.themeConfig : saved.theme === t.id ? saved.themeConfig : t.defaultConfig(),
-                        playMode: t.boardOnly ? 'board' : draft.playMode,
-                      })
-                    }
-                  >
-                    <Icon style={{ color: `hsl(${t.hue} 60% 55%)` }} />
-                    <b>{t.label}</b>
-                    <span>{t.description}</span>
-                  </button>
-                );
-              })}
-            </div>
-            {theme.boardOnly && <Callout>{theme.label} is played as a board: teammates can split the challenges up and work in parallel.</Callout>}
+        <CardSection title="Style" description="How the board looks. Changing it never changes the challenges or their answers.">
+          <Stack gap={12}>
+            <Field label="Style" hint={theme.description}>
+              <Select value={theme.id} onChange={(e) => pickStyle(styleChoices.find((t) => t.id === e.target.value) ?? theme)}>
+                {styleChoices.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.label}
+                    {t.retired ? ' (retired)' : ''}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {describeRequirements(theme) && <Callout>{describeRequirements(theme)}</Callout>}
           </Stack>
         </CardSection>
 
@@ -144,7 +164,7 @@ export function PuzzleSettingsPage() {
 
         <CardSection title="How it’s played">
           <Stack gap={16}>
-            {!theme.boardOnly && (
+            {!required.playMode && (
               <>
                 <Segmented<'board' | 'path'>
                   value={draft.playMode}
@@ -157,7 +177,7 @@ export function PuzzleSettingsPage() {
                 <Callout>
                   {draft.playMode === 'board'
                     ? 'Each team sees every live stage in its current section at once, and teammates can split them up. A stage marked as a checkpoint starts a new section that opens only when everything above it is solved.'
-                    : 'Everyone on a team sees the same single stage, in order — the original Gauntlet.'}
+                    : 'Everyone on a team sees the same single stage, in order.'}
                 </Callout>
               </>
             )}
@@ -169,15 +189,26 @@ export function PuzzleSettingsPage() {
               value={draft.waitingNote}
               onChange={(waitingNote) => set({ waitingNote })}
               rows={2}
-              placeholder="e.g. Your teammate has a box too. Go and make them open it."
+              placeholder="e.g. Waiting for the rest of your team to sign in."
               hint="Shown while a team is waiting for everyone to sign in."
             />
-            <Switch checked={draft.showStageNumbers} onCheckedChange={(showStageNumbers) => set({ showStageNumbers })} label="Show stage numbers" hint="“Stage 04” above each title, “#04” on the board." />
             <Switch
-              checked={draft.showStageTotal}
+              checked={required.showStageNumbers ?? draft.showStageNumbers}
+              disabled={required.showStageNumbers != null}
+              onCheckedChange={(showStageNumbers) => set({ showStageNumbers })}
+              label="Show stage numbers"
+              hint={required.showStageNumbers != null ? `Set by the ${theme.label} style.` : '“Stage 04” above each title, “#04” on the board.'}
+            />
+            <Switch
+              checked={required.showStageTotal ?? draft.showStageTotal}
+              disabled={required.showStageTotal != null}
               onCheckedChange={(showStageTotal) => set({ showStageTotal })}
               label="Show how many stages there are"
-              hint="“4 / 12 solved”. Off keeps them guessing how much is left — later sections stay secret either way. (The island’s happiness meter always shows it.)"
+              hint={
+                required.showStageTotal != null
+                  ? `Set by the ${theme.label} style.`
+                  : '“4 / 12 solved”. Off keeps them guessing how much is left — later sections stay secret either way.'
+              }
             />
           </Stack>
         </CardSection>
@@ -208,11 +239,24 @@ export function PuzzleSettingsPage() {
         <FinaleCard draft={draft} set={set} />
 
         <CardSection title="Private notes">
-          <TextArea rows={3} value={draft.gmNotes} onChange={(e) => set({ gmNotes: e.target.value })} placeholder="Who it’s for, where the gift is really hidden, ideas…" />
+          <TextArea rows={3} value={draft.gmNotes} onChange={(e) => set({ gmNotes: e.target.value })} placeholder="Who it’s for, where the prize is hidden, anything to remember on the day." />
         </CardSection>
 
-        <CardSection title="Danger zone">
+        <CardSection title="Manage">
           <div className={s.rowItem} style={{ paddingTop: 0, borderTop: 0 }}>
+            <div className={s.rowText}>
+              <div className={s.rowTitle}>{saved.archived ? 'Restore this puzzle' : 'Archive this puzzle'}</div>
+              <div className={s.rowSub}>
+                {saved.archived
+                  ? 'Puts it back in the puzzle list and switcher.'
+                  : 'For when it’s over: hides it from the puzzle list and switcher, keeps everything. Find it later in Library → Previous puzzles.'}
+              </div>
+            </div>
+            <Button icon={saved.archived ? <ArchiveRestore /> : <Archive />} onClick={() => archiveNow(!saved.archived)} loading={archive.isPending}>
+              {saved.archived ? 'Restore' : 'Archive'}
+            </Button>
+          </div>
+          <div className={s.rowItem}>
             <div className={s.rowText}>
               <div className={s.rowTitle}>Reset this puzzle’s teams</div>
               <div className={s.rowSub}>Every team playing “{saved.name}” goes back to the start. Other puzzles aren’t touched.</div>
@@ -243,7 +287,13 @@ export function PuzzleSettingsPage() {
             variant="primary"
             size="sm"
             loading={save.isPending}
-            onClick={() => save.mutate([saved.id, Object.fromEntries(FIELDS.map((k) => [k, draft[k]])) as Partial<Campaign>], { onSuccess: (r) => setDraft(r) })}
+            onClick={() =>
+              save.mutate(
+                // The style's requirements always win, whatever an older draft says.
+                [saved.id, { ...(Object.fromEntries(FIELDS.map((k) => [k, draft[k]])) as Partial<Campaign>), ...requirementsPatch(theme) }],
+                { onSuccess: (r) => setDraft(r) },
+              )
+            }
           >
             Save
           </Button>
@@ -286,15 +336,15 @@ export function FinaleCard({ draft, set }: { draft: Campaign; set: (patch: Parti
         </Suspense>
         <Row>
           <Field label="Latitude">
-            <NumberInput min={-90} max={90} value={draft.finaleLat} onChange={(finaleLat) => set({ finaleLat })} placeholder="38.2611" />
+            <NumberInput min={-90} max={90} value={draft.finaleLat} onChange={(finaleLat) => set({ finaleLat })} placeholder="48.8584" />
           </Field>
           <Field label="Longitude">
-            <NumberInput min={-180} max={180} value={draft.finaleLng} onChange={(finaleLng) => set({ finaleLng })} placeholder="-77.1719" />
+            <NumberInput min={-180} max={180} value={draft.finaleLng} onChange={(finaleLng) => set({ finaleLng })} placeholder="2.2945" />
           </Field>
         </Row>
         <Field label="Or paste from Google Maps" hint="Right-click the spot in Google Maps and click the coordinates at the top to copy them.">
           <div style={{ display: 'flex', gap: 8 }}>
-            <Input value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="38.261100, -77.171900" mono invalid={!!paste.trim() && !parsed} />
+            <Input value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="48.858400, 2.294500" mono invalid={!!paste.trim() && !parsed} />
             <Button disabled={!parsed} onClick={() => parsed && (set({ finaleLat: round6(parsed.lat), finaleLng: round6(parsed.lng) }), setPaste(''))}>
               Use
             </Button>

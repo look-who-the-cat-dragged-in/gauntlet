@@ -1,5 +1,5 @@
 import type { BoardItem } from '../../player/api';
-import type { EscapeConfig, EscapePlacement, Floor, ObjectKind } from '../types';
+import type { EscapeConfig, EscapePlacement, Floor, ObjectKind } from './types';
 import { objectInfo } from './objects';
 
 /**

@@ -2,13 +2,22 @@ import type { LucideIcon } from 'lucide-react';
 import type { ComponentType, LazyExoticComponent } from 'react';
 
 /**
- * The contract every puzzle type implements. A type is a folder in
- * src/stages/<type>/ containing:
- *   index.ts    — this module definition (keep it tiny; lazy-load the rest)
- *   Player.tsx  — what the player sees and does
- *   Editor.tsx  — the control-panel form for its config
- *   server.sql  — view_/act_/live_<type> functions (the only place answers are checked)
- * Register it in ./registry.ts and it shows up everywhere.
+ * ─────────────────────────────────────────────────────────────────────────────
+ *  STAGE PLUGIN CONTRACT
+ * ─────────────────────────────────────────────────────────────────────────────
+ * A stage type ("puzzle type") is a self-contained folder:
+ *
+ *   src/stages/<type>/
+ *     index.ts    export default defineStage({...})  — metadata + lazy imports
+ *     Player.tsx  what the player sees and does       (PlayerStageProps)
+ *     Editor.tsx  the control-panel form for config   (EditorProps)
+ *     server.sql  game.view_<type> / act_<type> / live_<type> / meta_<type>
+ *                 — the only place answers are checked
+ *
+ * Nothing else needs editing: the registry discovers every folder with an
+ * index.ts (folders starting with "_" are skipped), and the SQL bundler picks
+ * up every server.sql. `npm run new:stage <type>` copies src/stages/_template.
+ * The full guide is docs/PLUGINS.md; plugin code should import from src/sdk.
  */
 
 export interface StageMeta {
@@ -45,9 +54,12 @@ export interface StageConfig<P = any, S = any> {
   secret: S;
 }
 
-export interface StageMetaInfo {
-  wordCount?: number;
-}
+/**
+ * Facts about a stage's config computed on the server by the type's optional
+ * game.meta_<type>(s game.stages) function (e.g. { wordCount } for a secret
+ * text the editor never downloads). Empty for types without one.
+ */
+export type StageMetaInfo = Record<string, any>;
 
 export interface EditorProps<P = any, S = any> {
   stageId: string;
@@ -55,11 +67,49 @@ export interface EditorProps<P = any, S = any> {
   onChange: (next: StageConfig<P, S>) => void;
   meta?: StageMetaInfo;
   /**
-   * The puzzle this stage belongs to (v3). Lets an editor borrow from the
-   * puzzle's theme — e.g. the lineup game can use the island's residents.
+   * The puzzle this stage belongs to. `cast` is whatever characters the
+   * puzzle's style provides (ThemeModule.cast) — e.g. residents of an island —
+   * so an editor can offer them without knowing which style is in use.
    */
-  campaign?: { id: string; name: string; theme: string; themeConfig: Record<string, any> };
+  campaign?: EditorCampaign;
 }
+
+/** The puzzle an editor is working inside. */
+export interface EditorCampaign {
+  id: string;
+  name: string;
+  theme: string;
+  themeConfig: Record<string, any>;
+  /** Characters the puzzle's style provides (may be empty). */
+  cast: CastMember[];
+}
+
+/**
+ * A character a style can lend to stage editors (an island resident, a
+ * suspect, a guest…). Stages must treat every field but id/name as optional.
+ */
+export interface CastMember {
+  id: string;
+  name: string;
+  /** Avatar look (see src/themes/avatar/look.ts). */
+  look?: import('../themes/avatar/look').AvatarLook;
+  /** Optional photo used as the face. */
+  photo?: import('./shared/media').MediaItem | null;
+}
+
+/**
+ * Where a type sits in the "Add stage" picker and the Library. Free-form,
+ * but these are the groups the control panel knows how to label.
+ */
+export type StageCategory = 'words' | 'logic' | 'action' | 'media' | 'story' | (string & {});
+
+export const STAGE_CATEGORY_LABELS: Record<string, string> = {
+  words: 'Words & trivia',
+  logic: 'Logic & deduction',
+  action: 'Action & skill',
+  media: 'Photos & places',
+  story: 'Story & pacing',
+};
 
 export interface StageTemplate<P = any, S = any> {
   id: string;
@@ -70,18 +120,41 @@ export interface StageTemplate<P = any, S = any> {
 }
 
 export interface StageModule<P = any, S = any, V = any> {
+  /* ---- identity ---- */
+  /** Unique id; must equal the folder name and match ^[a-z][a-z0-9_]{1,30}$ (it names the SQL functions). */
   type: string;
   label: string;
+  /** One or two sentences, shown in the Library. */
   description: string;
   icon: LucideIcon;
   /** Accent hue for this type's icon in the control panel. */
   hue: number;
+  /** Group in the "Add stage" picker. */
+  category: StageCategory;
+  /** Sort order within the category (lower first; ties sort by label). */
+  order?: number;
+  /** Plugin version, shown in the Library. */
+  version?: string;
+  /** Who wrote it, shown in the Library. */
+  author?: string;
+  /**
+   * Retired types still play and edit (existing stages keep working) but are
+   * no longer offered for new stages. Use this instead of deleting a folder.
+   */
+  retired?: boolean;
+
+  /* ---- layout ---- */
   /** 'standard': the host renders title + instructions above the stage. 'immersive': the stage owns the screen. */
   chrome: 'standard' | 'immersive';
   width: 'narrow' | 'wide';
   /** Whether the editor shows the shared "Instructions" field (public_config.body). */
   hasBody: boolean;
+
+  /* ---- content ---- */
+  /** Ready-made configs; the first is used when a stage is added without choosing. At least one. */
   templates: StageTemplate<P, S>[];
+
+  /* ---- hooks ---- */
   Player: LazyExoticComponent<ComponentType<PlayerStageProps<V>>>;
   Editor: LazyExoticComponent<ComponentType<EditorProps<P, S>>>;
   /** One-line summary for the stage list, e.g. "Answer: ABCDE". */
@@ -123,6 +196,18 @@ export interface LiveFact {
   secret?: boolean;
 }
 
+/** Marks an object as a stage module so the registry can recognise it. */
+export const STAGE_BRAND = Symbol.for('gauntlet.stage');
+
+/**
+ * Declare a stage type. Use as the default export of src/stages/<type>/index.ts:
+ *
+ *   export default defineStage({ type: 'mytype', label: 'My type', … });
+ */
 export function defineStage<P, S, V>(m: StageModule<P, S, V>): StageModule<P, S, V> {
-  return m;
+  return Object.assign(m, { [STAGE_BRAND]: true });
+}
+
+export function isStageModule(x: unknown): x is StageModule {
+  return !!x && typeof x === 'object' && (x as any)[STAGE_BRAND] === true;
 }

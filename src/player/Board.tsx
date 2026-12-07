@@ -1,7 +1,6 @@
 import { CircleCheck, Puzzle, SkipForward, Sparkles } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { type CSSProperties } from 'react';
 import { initials } from '../lib/format';
-import { shouldIgnoreKey } from '../lib/keys';
 import { stageModule } from '../stages/registry';
 import type { Board as BoardData, BoardItem, PlayerInfo, TeamMember } from './api';
 import { presenceText } from './Team';
@@ -28,14 +27,11 @@ export function Board({
   const done = board.items.filter((x) => x.solved);
   const others = members.filter((m) => !m.me);
   const titleOf = (id: string | null) => board.items.find((x) => x.id === id)?.title ?? null;
-  const parade = useDuckParade();
 
   return (
     <main className={`${s.main} ${s.wide}`}>
       <header className={s.boardHead}>
-        <div className={s.eyebrow} onClick={parade.tap}>
-          {teamName}
-        </div>
+        <div className={s.eyebrow}>{teamName}</div>
         <h1 className={s.title}>{open.length === 0 ? 'Hold tight…' : open.length === 1 ? 'One to go in this round' : `${open.length} challenges open`}</h1>
         <p className={s.boardSub}>
           {others.length > 0
@@ -72,7 +68,6 @@ export function Board({
           </div>
         </>
       )}
-      {parade.on && <DuckParade />}
     </main>
   );
 }
@@ -130,51 +125,3 @@ function Card({ item, meId, onOpen, index }: { item: BoardItem; meId: string; on
   );
 }
 
-/* ---------- Easter egg: ↑↑↓↓←→←→BA (or tap the team name 7 times) ---------- */
-
-const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
-
-function useDuckParade() {
-  const [on, setOn] = useState(false);
-  const seq = useRef(0);
-  const taps = useRef<number[]>([]);
-  const go = () => {
-    setOn(true);
-    window.setTimeout(() => setOn(false), 6500);
-  };
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (shouldIgnoreKey(e)) return;
-      const want = KONAMI[seq.current];
-      seq.current = e.key.toLowerCase() === want.toLowerCase() ? seq.current + 1 : e.key === KONAMI[0] ? 1 : 0;
-      if (seq.current === KONAMI.length) {
-        seq.current = 0;
-        go();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-  const tap = () => {
-    const now = Date.now();
-    taps.current = [...taps.current.filter((t) => now - t < 2500), now];
-    if (taps.current.length >= 7) {
-      taps.current = [];
-      go();
-    }
-  };
-  return { on, tap };
-}
-
-function DuckParade() {
-  return (
-    <div className={s.parade} aria-hidden>
-      {Array.from({ length: 9 }, (_, i) => (
-        <span key={i} style={{ animationDelay: `${i * 0.32}s`, fontSize: i === 0 ? 46 : 30 } as CSSProperties}>
-          🦆
-        </span>
-      ))}
-      <em>quack.</em>
-    </div>
-  );
-}

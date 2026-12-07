@@ -1,4 +1,4 @@
-import { ChevronLeft, Puzzle } from 'lucide-react';
+import { ChevronLeft, Puzzle, type LucideIcon } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router';
 import { fmtAgo, initials } from '../../lib/format';
@@ -72,14 +72,18 @@ export function PlayerStatus({ p, totalStages }: { p: PlayerSummary; totalStages
   return <Badge>Seen {fmtAgo(p.lastSeenAt)}</Badge>;
 }
 
-export function StageIcon({ type, size }: { type: string; size?: 'sm' }) {
-  const mod = stageModule(type);
-  const Icon = mod?.icon ?? Puzzle;
+/** A plugin's icon on a tinted tile (stage types and styles both use it). */
+export function PluginIcon({ icon: Icon = Puzzle, hue = 30, size }: { icon?: LucideIcon; hue?: number; size?: 'sm' }) {
   return (
-    <span className={[s.typeIcon, size === 'sm' && s.sm].filter(Boolean).join(' ')} style={{ '--hue': mod?.hue ?? 30 } as CSSProperties} aria-hidden>
+    <span className={[s.typeIcon, size === 'sm' && s.sm].filter(Boolean).join(' ')} style={{ '--hue': hue } as CSSProperties} aria-hidden>
       <Icon />
     </span>
   );
+}
+
+export function StageIcon({ type, size }: { type: string; size?: 'sm' }) {
+  const mod = stageModule(type);
+  return <PluginIcon icon={mod?.icon} hue={mod?.hue} size={size} />;
 }
 
 export function PageHeader({

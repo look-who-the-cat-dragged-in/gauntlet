@@ -48,7 +48,7 @@ export function SettingsPage() {
               <Input value={draft.title} onChange={(e) => set({ title: e.target.value })} />
             </Field>
             <Field label="Tagline">
-              <Input value={draft.tagline} onChange={(e) => set({ tagline: e.target.value })} placeholder="Every lock has a key." />
+              <Input value={draft.tagline} onChange={(e) => set({ tagline: e.target.value })} placeholder="Optional — a line under the title." />
             </Field>
             <MarkdownField label="Note under the form" value={draft.signinNote} onChange={(signinNote) => set({ signinNote })} rows={3} placeholder="e.g. Your key is hidden somewhere you’d least expect." />
           </Stack>

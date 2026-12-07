@@ -1,22 +1,29 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ComponentType, LazyExoticComponent } from 'react';
 import type { Board, PlayerInfo, TeamMember } from '../player/api';
-import type { MediaItem } from '../stages/shared/media';
-import type { AvatarLook } from './avatar/look';
+import type { CastMember } from '../stages/types';
 
 /**
- * Puzzle themes.
- *
- * A theme changes how a puzzle *looks* — the board players pick challenges
- * from, and a little banner above each challenge — never how it's checked.
- * Answers live in stages; a theme only knows titles and "placements" (which
+ * ─────────────────────────────────────────────────────────────────────────────
+ *  STYLE (THEME) PLUGIN CONTRACT
+ * ─────────────────────────────────────────────────────────────────────────────
+ * A style changes how a puzzle *looks* — the board players pick challenges
+ * from and a banner above each challenge — never how answers are checked.
+ * Answers live in stages; a style only knows titles and "placements" (which
  * resident asks for a stage, which object on which floor hides it).
  *
- * To add a theme: create src/themes/<id>/ with an index.ts exporting a
- * ThemeModule, and add it to ./registry.ts. Its config and placements are
- * free-form JSON stored on the puzzle and on each stage.
+ *   src/themes/<id>/
+ *     index.ts     export default defineTheme({...})
+ *     starters.ts  (optional) ready-made stage lists for a new puzzle
+ *     …            Board / Banner / editors, lazy-loaded from index.ts
+ *
+ * The registry discovers every folder with an index.ts (folders starting
+ * with "_" are skipped; kit folders like avatar/ have no index.ts).
+ * `npm run new:theme <id>` copies src/themes/_template. The style's config
+ * and each stage's placement are free-form JSON it alone understands.
+ * Full guide: docs/PLUGINS.md.
  */
-export type ThemeId = 'classic' | 'island' | 'escape' | (string & {});
+export type ThemeId = string;
 export type ThemeConfig = Record<string, any>;
 export type Placement = Record<string, any>;
 
@@ -51,126 +58,103 @@ export interface ConfigEditorProps<C = ThemeConfig> {
   onChange: (next: C) => void;
 }
 
+/**
+ * Puzzle settings a style can't work without. The control panel applies
+ * them when the style is picked and locks the matching switches.
+ */
+export interface ThemeRequirements {
+  /** 'board': teammates pick challenges from a board (no one-at-a-time path). */
+  playMode?: 'board' | 'path';
+  /** The board needs the total stage count (e.g. for a progress meter). */
+  showStageTotal?: boolean;
+  /** The board needs stage numbers. */
+  showStageNumbers?: boolean;
+}
+
+/* ---------- Starter sets ---------- */
+
+/**
+ * One stage in a starter set. It's created as a DRAFT from one of its type's
+ * templates, already placed in the style.
+ */
+export interface StarterStage {
+  /** Stage type id (a folder in src/stages). Unknown types are skipped. */
+  type: string;
+  /** Template id within the stage type ('' = its first template). */
+  template: string;
+  title: string;
+  placement: Placement;
+  /** Starts a new section (in an escape room: a new floor). */
+  checkpoint?: boolean;
+}
+
+/** A ready-made list of challenges for a new puzzle in this style. */
+export interface Starter {
+  id: string;
+  label: string;
+  description: string;
+  stages: StarterStage[];
+}
+
+/* ---------- The module ---------- */
+
 export interface ThemeModule<C = any> {
+  /* ---- identity ---- */
+  /** Unique id; must equal the folder name and match ^[a-z][a-z0-9_]{1,30}$. Stored on each puzzle. */
   id: ThemeId;
   label: string;
+  /** One or two sentences, shown in the Library. */
   description: string;
   icon: LucideIcon;
   /** Accent hue for the control panel. */
   hue: number;
+  /** Sort order in pickers (lower first; ties sort by label). */
+  order?: number;
+  version?: string;
+  author?: string;
+  /** Retired styles keep working for existing puzzles but aren't offered for new ones. */
+  retired?: boolean;
+
+  /* ---- data ---- */
+  /** A fresh config for a new puzzle in this style. */
   defaultConfig(): C;
-  /** Replaces the classic card board. Omit to use the classic board. */
+  /** Puzzle settings this style can't work without. */
+  requires?: ThemeRequirements;
+  /** Ready-made stage lists offered when creating a puzzle in this style. */
+  starters?: Starter[];
+  /**
+   * Characters this style can lend to stage editors (e.g. island residents
+   * as suspects in a lineup). Stages read them as EditorProps.campaign.cast.
+   */
+  cast?(config: C): CastMember[];
+
+  /* ---- player-facing hooks ---- */
+  /** Replaces the default card board. Omit to use the default board. */
   Board?: LazyExoticComponent<ComponentType<ThemeBoardProps<C>>>;
   /** Shown above a challenge (e.g. the resident asking for help). */
   Banner?: LazyExoticComponent<ComponentType<ThemeBannerProps<C>>>;
-  /** Control panel: edit the puzzle's theme config. */
+
+  /* ---- control-panel hooks ---- */
+  /** Edit the puzzle's style config. */
   ConfigEditor?: LazyExoticComponent<ComponentType<ConfigEditorProps<C>>>;
-  /** Control panel: edit where one stage sits in the theme. */
+  /** Edit where one stage sits in the style. */
   PlacementEditor?: LazyExoticComponent<ComponentType<PlacementEditorProps<C>>>;
   /** One line for the stage list ("Asked by Doris", "Floor 2 · the safe"). */
   describePlacement?(config: C, placement: Placement, section: number | null): string | null;
-  /** Island / escape room only make sense as a board. */
-  boardOnly?: boolean;
 }
 
-/* ---------- Island ---------- */
+/** Marks an object as a style module so the registry can recognise it. */
+export const THEME_BRAND = Symbol.for('gauntlet.theme');
 
-export interface Resident {
-  id: string;
-  name: string;
-  look: AvatarLook;
-  /** Optional photo used as the face (storage path). */
-  photo?: MediaItem | null;
-  /** What they say when tapped and they have nothing to ask. */
-  chatter?: string;
+/**
+ * Declare a style. Use as the default export of src/themes/<id>/index.ts:
+ *
+ *   export default defineTheme<MyConfig>({ id: 'myid', label: 'My style', … });
+ */
+export function defineTheme<C>(m: ThemeModule<C>): ThemeModule<C> {
+  return Object.assign(m, { [THEME_BRAND]: true });
 }
 
-export type BuildKind =
-  | 'house'
-  | 'tree'
-  | 'fountain'
-  | 'lighthouse'
-  | 'garden'
-  | 'statue'
-  | 'bench'
-  | 'windmill'
-  | 'campfire'
-  | 'pier'
-  | 'hottub'
-  | 'ferris'
-  | 'flag'
-  | 'rocket';
-
-export interface IslandConfig {
-  islandName: string;
-  residents: Resident[];
-  /** Label on the meter ("Island happiness"). */
-  meterLabel: string;
-  /** Random lines residents say when there's nothing to ask. */
-  chatter: string[];
-  sky: 'day' | 'sunset' | 'night';
-  /** Shown on the notice board for challenges no resident is asking for. */
-  noticeBoardTitle: string;
-}
-
-export interface IslandPlacement {
-  residentId?: string;
-  /** What the resident says when you walk up ("I need help…"). */
-  request?: string;
-  /** What they say after it's solved. */
-  thanks?: string;
-  /** Something that gets built on the island when it's solved. */
-  build?: BuildKind | '';
-}
-
-/* ---------- Escape room ---------- */
-
-export type RoomStyle = 'lobby' | 'office' | 'library' | 'lab' | 'basement' | 'attic' | 'kitchen' | 'vault';
-
-export type ObjectKind =
-  | 'safe'
-  | 'painting'
-  | 'bookshelf'
-  | 'desk'
-  | 'clock'
-  | 'chest'
-  | 'computer'
-  | 'plant'
-  | 'lamp'
-  | 'piano'
-  | 'fridge'
-  | 'tv'
-  | 'mirror'
-  | 'vase'
-  | 'phone'
-  | 'crate'
-  | 'radio'
-  | 'globe'
-  | 'cabinet'
-  | 'espresso';
-
-export interface Floor {
-  id: string;
-  name: string;
-  /** Shown when they arrive on the floor. */
-  intro: string;
-  style: RoomStyle;
-}
-
-export interface EscapeConfig {
-  buildingName: string;
-  floors: Floor[];
-  /** What the exit is called on the last floor ("the front door"). */
-  exitLabel: string;
-}
-
-export interface EscapePlacement {
-  object?: ObjectKind;
-  /** "The old safe". Defaults to the object's name. */
-  label?: string;
-  /** What they read when they inspect it ("It's locked. A note says…"). */
-  prompt?: string;
-  /** Position in the room, 0–1 from the left / top of the floor area. */
-  x?: number;
-  y?: number;
+export function isThemeModule(x: unknown): x is ThemeModule {
+  return !!x && typeof x === 'object' && (x as any)[THEME_BRAND] === true;
 }

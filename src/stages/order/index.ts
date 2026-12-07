@@ -1,7 +1,7 @@
 import { ArrowDownUp } from 'lucide-react';
 import { lazy } from 'react';
 import type { MediaItem } from '../shared/media';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 
 /**
  * Put them in order — shuffle a list of things (films, photos, events…) and
@@ -54,6 +54,8 @@ export default defineStage<OrderPublic, OrderSecret, OrderView>({
   description: 'Shuffled items (posters, photos, events) that have to go back in the right order — by watch date, by age, by anything. Tap-to-swap, so it works on a phone.',
   icon: ArrowDownUp,
   hue: 200,
+  category: 'words',
+  order: 6,
   chrome: 'standard',
   width: 'narrow',
   hasBody: true,

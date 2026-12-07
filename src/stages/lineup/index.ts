@@ -1,7 +1,7 @@
 import { ScanFace } from 'lucide-react';
 import { lazy } from 'react';
 import type { AvatarLook } from '../../themes/avatar/look';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 
 /**
  * The lineup — a row of people fidgeting about, and one of them is
@@ -32,9 +32,11 @@ export interface LineupView {
 export default defineStage<LineupPublic, Record<string, never>, LineupView>({
   type: 'lineup',
   label: 'The lineup',
-  description: 'A row of fidgety people and one of them keeps scratching. Find the itchy one — each round is subtler. Use your island residents as the suspects.',
+  description: 'A row of fidgety people and one of them keeps scratching. Find the itchy one — each round is subtler. Can use the puzzle style’s characters as suspects.',
   icon: ScanFace,
   hue: 120,
+  category: 'logic',
+  order: 3,
   chrome: 'standard',
   width: 'wide',
   hasBody: true,

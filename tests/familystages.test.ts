@@ -326,14 +326,15 @@ describe('espresso, rocks, lineup', () => {
 
 describe('starter sets', () => {
   it('island favours are asked by residents who exist; escape objects are real', async () => {
-    const { STARTERS } = await import('../src/themes/starters');
+    const { starters: island } = await import('../src/themes/island/starters');
+    const { starters: escape } = await import('../src/themes/escape/starters');
     const { STARTER_RESIDENTS } = await import('../src/themes/island/defaults');
     const ids = new Set(STARTER_RESIDENTS.map((r) => r.id));
-    for (const st of STARTERS.island?.[0].stages ?? []) expect(ids.has(st.placement.residentId)).toBe(true);
+    for (const st of island[0].stages) expect(ids.has(st.placement.residentId)).toBe(true);
     const { OBJECTS } = await import('../src/themes/escape/objects');
     const kinds = new Set(OBJECTS.map((o) => o.id));
-    for (const st of STARTERS.escape?.[0].stages ?? []) expect(kinds.has(st.placement.object as never)).toBe(true);
+    for (const st of escape[0].stages) expect(kinds.has(st.placement.object as never)).toBe(true);
     // Four floors in the starter building, four sections in the starter set.
-    expect((STARTERS.escape?.[0].stages ?? []).filter((s) => s.checkpoint).length + 1).toBe(4);
+    expect(escape[0].stages.filter((s) => s.checkpoint).length + 1).toBe(4);
   });
 });

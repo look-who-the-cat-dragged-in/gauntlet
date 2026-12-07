@@ -2,21 +2,20 @@ import { Copy, Plus, Puzzle as PuzzleIcon, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ADMIN_PATH } from '../../config';
-import { stageModule } from '../../stages/registry';
-import { themeModule, THEMES } from '../../themes/registry';
-import { STARTERS, type Starter } from '../../themes/starters';
-import type { ThemeId } from '../../themes/types';
-import { Badge, Button, Card, CenteredSpinner, Dialog, Field, Input, Select, Stack, Switch } from '../../ui';
-import { adminApi, useDashboard, useGmMutation, type Campaign } from '../api';
+import { DEFAULT_THEME_ID, offeredThemes, themeModule } from '../../themes/registry';
+import { Badge, Button, Card, CenteredSpinner, Dialog, Field, Input, Select, Stack } from '../../ui';
+import { useDashboard, useGmMutation, type Campaign } from '../api';
 import { useCampaignId, useSetCampaignId } from '../campaign';
 import { PageHeader } from '../components/bits';
+import { activePuzzles, createPuzzle } from '../puzzles';
 import s from '../admin.module.css';
 
 export const puzzleLink = (id: string) => `/${ADMIN_PATH}/puzzles/${id}`;
 
 /**
- * Puzzles: one per family team (or group of teams). Each has its own stages,
- * theme, finish screen and prize; every team plays exactly one.
+ * Puzzles: one per team (or group of teams). Each has its own stages, style,
+ * finish screen and prize; every team plays exactly one. Archived puzzles
+ * live in the Library under "Previous puzzles".
  */
 export function Puzzles() {
   const dash = useDashboard();
@@ -26,12 +25,13 @@ export function Puzzles() {
   if (!dash.data) return <CenteredSpinner />;
   const d = dash.data;
   const currentId = current && d.campaigns.some((c) => c.id === current) ? current : d.campaign.id;
+  const active = activePuzzles(d.campaigns);
 
   return (
     <>
       <PageHeader
         title="Puzzles"
-        description="Run several puzzles at once — one for each team, each with its own challenges, theme and hidden prize. Pick one to make it the puzzle the Stages page edits."
+        description="Run several puzzles at once — one for each team, each with its own challenges, style and hidden prize. Pick one to make it the puzzle the Stages page edits."
         actions={
           <Button variant="primary" icon={<Plus />} onClick={() => setCreating(true)}>
             New puzzle
@@ -39,10 +39,11 @@ export function Puzzles() {
         }
       />
       <div className={s.puzzleGrid}>
-        {d.campaigns.map((c) => (
+        {active.map((c) => (
           <PuzzleCard key={c.id} c={c} current={c.id === currentId} teams={d.teams.filter((t) => t.campaignId === c.id).map((t) => t.name)} onPick={() => setCurrent(c.id)} />
         ))}
       </div>
+      {!active.length && <p style={{ color: 'var(--text-3)' }}>Every puzzle is archived. Make a new one, or restore one from the Library.</p>}
       <NewPuzzleDialog open={creating} onOpenChange={setCreating} campaigns={d.campaigns} />
     </>
   );
@@ -82,7 +83,7 @@ function PuzzleCard({ c, current, teams, onPick }: { c: Campaign; current: boole
           Edit stages
         </Button>
         <Button size="sm" variant="ghost" onClick={() => navigate(puzzleLink(c.id))}>
-          Settings & theme
+          Settings & style
         </Button>
         {!current && (
           <Button size="sm" variant="ghost" onClick={onPick}>
@@ -94,41 +95,36 @@ function PuzzleCard({ c, current, teams, onPick }: { c: Campaign; current: boole
   );
 }
 
+const NO_STARTER = '__none__';
+
+/**
+ * New puzzle: a name, then either a copy of an existing puzzle or a style
+ * with an optional starter set. Styles and starter sets come from the style
+ * plugins; this dialog only lists them.
+ */
 export function NewPuzzleDialog({ open, onOpenChange, campaigns }: { open: boolean; onOpenChange: (o: boolean) => void; campaigns: Campaign[] }) {
   const navigate = useNavigate();
   const setCurrent = useSetCampaignId();
+  const themes = offeredThemes();
   const [name, setName] = useState('');
-  const [theme, setTheme] = useState<ThemeId>('classic');
+  const [themeId, setThemeId] = useState(DEFAULT_THEME_ID);
   const [copyFrom, setCopyFrom] = useState('');
-  const [useStarter, setUseStarter] = useState(true);
-  const starter: Starter | undefined = STARTERS[theme]?.[0];
-  const create = useGmMutation(
-    async (n: string, t: ThemeId, from: string | null, kit: Starter | null) => {
-      const c = await adminApi.createCampaign(n, t, from);
-      if (from) return c;
-      // Brand-new themed puzzles start from the theme's starter (residents, floors…)…
-      const saved = await adminApi.saveCampaign(c.id, { themeConfig: themeModule(t).defaultConfig() });
-      // …and optionally a starter set of challenges, as drafts, already placed.
-      for (const st of kit?.stages ?? []) {
-        const mod = stageModule(st.type);
-        const tpl = mod?.templates.find((x) => x.id === st.template) ?? mod?.templates[0];
-        if (!mod || !tpl) continue;
-        const cfg = tpl.config();
-        const made = await adminApi.createStage(mod.type, st.title || tpl.title, cfg.public, cfg.secret, undefined, c.id, st.placement);
-        if (st.checkpoint) await adminApi.stageMeta(made.id, { checkpoint: true });
-      }
-      return saved;
-    },
-    { success: (c) => `“${c.name}” created` },
-  );
+  const theme = themeModule(themeId);
+  const starters = theme.starters ?? [];
+  const [starterId, setStarterId] = useState<string>(NO_STARTER);
+  const starter = starters.find((x) => x.id === starterId) ?? null;
+  const create = useGmMutation(createPuzzle, { success: (c) => `“${c.name}” created` });
+
+  // A fresh dialog each time it opens; the first starter set is the default.
   useEffect(() => {
     if (open) {
       setName('');
-      setTheme('classic');
+      setThemeId(DEFAULT_THEME_ID);
       setCopyFrom('');
-      setUseStarter(true);
     }
   }, [open]);
+  useEffect(() => setStarterId(themeModule(themeId).starters?.[0]?.id ?? NO_STARTER), [themeId]);
+
   return (
     <Dialog
       open={open}
@@ -142,7 +138,7 @@ export function NewPuzzleDialog({ open, onOpenChange, campaigns }: { open: boole
             disabled={!name.trim()}
             loading={create.isPending}
             onClick={() =>
-              create.mutate([name, theme, copyFrom || null, !copyFrom && useStarter && starter ? starter : null], {
+              create.mutate([{ name, themeId, copyFrom: copyFrom || null, starter: copyFrom ? null : starter }], {
                 onSuccess: (c) => {
                   onOpenChange(false);
                   setCurrent(c.id);
@@ -157,46 +153,47 @@ export function NewPuzzleDialog({ open, onOpenChange, campaigns }: { open: boole
       }
     >
       <Stack gap={14}>
-        <Field label="Name" hint="For you — e.g. who it’s for. Players see the title, which you can set next.">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Mom & Dad" autoFocus />
+        <Field label="Name" hint="For you — players see the title, which you can set next.">
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Team A" autoFocus />
         </Field>
         <Field label="Start from">
           <Select value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>
-            <option value="">An empty puzzle</option>
+            <option value="">A new puzzle</option>
             {campaigns.map((c) => (
               <option key={c.id} value={c.id}>
-                A copy of “{c.name}” (stages come across as drafts)
+                A copy of “{c.name}”{c.archived ? ' (archived)' : ''}
               </option>
             ))}
           </Select>
         </Field>
         {!copyFrom && (
-          <Field label="Theme">
-            <div className={s.themePick}>
-              {THEMES.map((t) => {
-                const Icon = t.icon;
-                return (
-                  <button key={t.id} type="button" className={[s.themeOption, theme === t.id && s.themeOn].filter(Boolean).join(' ')} onClick={() => setTheme(t.id)}>
-                    <Icon style={{ color: `hsl(${t.hue} 60% 55%)` }} />
-                    <b>{t.label}</b>
-                    <span>{t.description}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </Field>
-        )}
-        {!copyFrom && starter && (
-          <Switch
-            checked={useStarter}
-            onCheckedChange={setUseStarter}
-            label={`Start with “${starter.label}” (${starter.stages.length} challenges, as drafts)`}
-            hint={starter.description}
-          />
+          <>
+            <Field label="Style">
+              <Select value={themeId} onChange={(e) => setThemeId(e.target.value)}>
+                {themes.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {starters.length > 0 && (
+              <Field label="Challenges" hint="Starter challenges are created as drafts — edit them, then flip them live.">
+                <Select value={starterId} onChange={(e) => setStarterId(e.target.value)}>
+                  {starters.map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {st.label} ({st.stages.length} drafts)
+                    </option>
+                  ))}
+                  <option value={NO_STARTER}>None — start empty</option>
+                </Select>
+              </Field>
+            )}
+          </>
         )}
         {copyFrom && (
           <div style={{ fontSize: 13, color: 'var(--text-3)', display: 'flex', gap: 6, alignItems: 'center' }}>
-            <Copy size={14} /> The copy gets its own prize location — set it on its page.
+            <Copy size={14} /> Stages come across as drafts. The copy gets its own prize location — set it on its page.
           </div>
         )}
       </Stack>
@@ -220,11 +217,14 @@ export function PuzzleSwitcher({ campaigns, currentId }: { campaigns: Campaign[]
         }}
         aria-label="Puzzle"
       >
-        {campaigns.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}
-          </option>
-        ))}
+        {campaigns
+          .filter((c) => !c.archived || c.id === currentId)
+          .map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+              {c.archived ? ' (archived)' : ''}
+            </option>
+          ))}
         <option value="__new">＋ Manage puzzles…</option>
       </select>
     </label>

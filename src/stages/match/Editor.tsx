@@ -3,7 +3,6 @@ import { Button, CardSection, Field, IconButton, Input, Row, Select, Stack } fro
 import { AttemptLimitField, Callout, ImageListEditor } from '../shared/EditorKit';
 import { newId } from '../shared/play';
 import type { EditorProps } from '../types';
-import type { IslandConfig } from '../../themes/types';
 import { CardFace } from './Card';
 import type { MatchCard, MatchPublic, MatchSecret } from './index';
 import g from '../shared/games.module.css';
@@ -13,7 +12,8 @@ export default function MatchEditor({ value, onChange, campaign }: EditorProps<M
   const p = value.public;
   const pairs = value.secret.pairs ?? {};
   const rows = (p.left ?? []).map((l) => ({ l, r: p.right.find((x) => x.id === pairs[l.id]) ?? null }));
-  const residents = campaign?.theme === 'island' ? ((campaign.themeConfig as IslandConfig).residents ?? []) : [];
+  // Characters lent by the puzzle's style (empty for styles without any).
+  const cast = (campaign?.cast ?? []).filter((c) => c.look);
 
   const write = (next: { l: MatchCard; r: MatchCard }[], patch: Partial<MatchPublic> = {}) =>
     onChange({
@@ -29,16 +29,16 @@ export default function MatchEditor({ value, onChange, campaign }: EditorProps<M
         <Input value={c.label} onChange={(e) => setCard(i, side, { label: e.target.value })} placeholder={side === 'l' ? 'Name' : 'Their match'} />
       </div>
       <Input value={c.note} onChange={(e) => setCard(i, side, { note: e.target.value })} placeholder="Hint (optional)" />
-      {residents.length > 0 && (
+      {cast.length > 0 && (
         <Select
           value=""
           onChange={(e) => {
-            const r = residents.find((x) => x.id === e.target.value);
+            const r = cast.find((x) => x.id === e.target.value);
             if (r) setCard(i, side, { label: c.label || r.name, look: r.look });
           }}
         >
-          <option value="">Use an island resident’s look…</option>
-          {residents.map((r) => (
+          <option value="">Use a character’s look…</option>
+          {cast.map((r) => (
             <option key={r.id} value={r.id}>
               {r.name}
             </option>

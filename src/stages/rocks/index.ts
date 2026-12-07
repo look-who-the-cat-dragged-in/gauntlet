@@ -1,6 +1,6 @@
 import { Truck } from 'lucide-react';
 import { lazy } from 'react';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 
 /**
  * Unload the truck — a pickup bed heaped with rocks from the quarry, and the
@@ -30,6 +30,8 @@ export default defineStage<RocksPublic, Record<string, never>, RocksView>({
   description: 'A truck bed piled with rocks. Drag every single one out onto the ground, then send the truck away. Pure, honest labour.',
   icon: Truck,
   hue: 15,
+  category: 'action',
+  order: 4,
   chrome: 'standard',
   width: 'wide',
   hasBody: true,

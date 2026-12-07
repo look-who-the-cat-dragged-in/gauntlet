@@ -4,7 +4,7 @@ import { Button, CardSection, Field, Input, NumberInput, Row, Segmented, Stack, 
 import { AttemptLimitField, Callout, ImageListEditor } from '../shared/EditorKit';
 import type { EditorProps } from '../types';
 import type { GeoPublic, GeoSecret } from './index';
-import { MapView, type Pin, type Tiles } from './MapView';
+import { MapView, type Pin, type Tiles } from '../../ui/map/MapView';
 import { fmtDistance, parseLatLng, RADIUS_PRESETS, type Units } from './units';
 
 export default function GeoEditor({ value, onChange }: EditorProps<GeoPublic, GeoSecret>) {

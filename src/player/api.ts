@@ -11,7 +11,7 @@ export interface GameInfo {
   campaignId: string;
   title: string;
   tagline: string;
-  /** How the board looks: 'classic', 'island', 'escape'… */
+  /** The puzzle's style: the id of a plugin in src/themes/ (unknown ids fall back to the default). */
   theme: ThemeId;
   themeConfig: ThemeConfig;
   playMode: PlayMode;

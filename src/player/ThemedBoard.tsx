@@ -5,9 +5,9 @@ import { CenteredSpinner } from '../ui';
 import type { GameInfo } from './api';
 
 /**
- * Picks the board for the puzzle's theme. Classic puzzles (and any theme
- * without its own board) get `fallback` — the original card board. Themed
- * boards are lazy-loaded so a classic puzzle never downloads island art.
+ * Picks the board for the puzzle's style. Styles without a board of their
+ * own (classic, for one) get `fallback` — the default card board. Style
+ * boards are lazy-loaded, so a puzzle only downloads its own style's art.
  */
 export function ThemedBoard({
   game,

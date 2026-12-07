@@ -1,6 +1,6 @@
 import { Coffee } from 'lucide-react';
 import { lazy } from 'react';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 
 /**
  * Espresso — dial in the perfect shot on a home espresso machine. Fill the
@@ -51,6 +51,8 @@ export default defineStage<EspressoPublic, Record<string, never>, EspressoView>(
   description: 'Dial in the perfect shot: fill the beans and water, set the grind, dose and tamp, then pull. The machine’s sweet spot is hidden; the pressure gauge and the taste give it away.',
   icon: Coffee,
   hue: 30,
+  category: 'action',
+  order: 3,
   chrome: 'standard',
   width: 'wide',
   hasBody: true,

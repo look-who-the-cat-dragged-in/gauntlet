@@ -1,7 +1,8 @@
 import { mediaUrl } from '../../lib/backend';
 import { Field, Input, Row, Select, Stack } from '../../ui';
 import { Avatar } from '../avatar/Avatar';
-import type { IslandConfig, IslandPlacement as P, PlacementEditorProps } from '../types';
+import type { PlacementEditorProps } from '../types';
+import type { IslandConfig, IslandPlacement as P } from './types';
 import { BuildArt } from './builds';
 import { BUILDS } from './defaults';
 import s from './editor.module.css';

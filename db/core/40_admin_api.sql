@@ -65,6 +65,7 @@ language sql stable as $$
     'finaleLat', c.finale_lat, 'finaleLng', c.finale_lng, 'finaleLabel', c.finale_label,
     'finaleNote', c.finale_note, 'finaleMapLink', c.finale_map_link,
     'targetMinutes', c.target_minutes, 'position', c.position, 'gmNotes', c.gm_notes,
+    'archived', c.archived, 'archivedAt', c.archived_at,
     'stageCount', (select count(*) from game.stages s where s.campaign_id = c.id),
     'liveCount', game.live_stage_count(c.id),
     'teamCount', (select count(*) from game.teams t where t.campaign_id = c.id and not t.is_preview),
@@ -87,10 +88,7 @@ language sql stable as $$
     'checkpoint', s.checkpoint, 'estMinutes', s.est_minutes,
     'publicConfig', s.public_config,
     'secretConfig', case when p_full then s.secret_config else s.secret_config - 'text' end,
-    'meta', case when s.type = 'wordwall'
-                 then jsonb_build_object('wordCount', case when btrim(coalesce(s.secret_config ->> 'text', '')) = '' then 0
-                   else coalesce(array_length(regexp_split_to_array(btrim(s.secret_config ->> 'text'), E'[ \t\r\n\f\v]+'), 1), 0) end)
-                 else '{}'::jsonb end,
+    'meta', game.dispatch_meta(s),
     'gmNotes', s.gm_notes, 'createdAt', s.created_at, 'updatedAt', s.updated_at)
 $$;
 
@@ -983,7 +981,7 @@ end $$;
 --   { name, title, tagline, theme, themeConfig, playMode, showStageNumbers,
 --     showStageTotal, waitingNote, completeTitle, completeBody, completeImage,
 --     finaleLat, finaleLng, finaleLabel, finaleNote, finaleMapLink,
---     targetMinutes, gmNotes }
+--     targetMinutes, gmNotes, archived }
 create or replace function game.save_campaign(p_id uuid, p jsonb) returns game.campaigns
 language plpgsql as $$
 declare
@@ -1020,6 +1018,10 @@ begin
     finale_map_link    = coalesce((p ->> 'finaleMapLink')::boolean, finale_map_link),
     target_minutes     = greatest(10, least(100000, coalesce((p ->> 'targetMinutes')::int, target_minutes))),
     gm_notes           = coalesce(p ->> 'gmNotes', gm_notes),
+    archived           = coalesce((p ->> 'archived')::boolean, archived),
+    archived_at        = case when p ? 'archived'
+                              then case when (p ->> 'archived')::boolean then coalesce(archived_at, now()) end
+                              else archived_at end,
     updated_at         = now()
   where id = p_id
   returning * into c;

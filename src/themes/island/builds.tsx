@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import type { BuildKind } from '../types';
+import type { BuildKind } from './types';
 
 /**
  * Little drawings of the things a solved challenge can build on the island.

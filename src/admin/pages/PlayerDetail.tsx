@@ -9,7 +9,7 @@ import { adminApi, allStageTitles, describeError, liveTotal, useDashboard, useGm
 import { ActivityFeed, stageLink } from '../components/ActivityFeed';
 import { Avatar, PageHeader, presenceOf, StageIcon, TestBadge, Tile, whereIs } from '../components/bits';
 import { ComposeMessage } from '../components/ComposeMessage';
-import { KeyInput } from '../components/NewPlayerDialog';
+import { KeyInput } from '../components/KeyInput';
 import { teamLink } from './Teams';
 import s from '../admin.module.css';
 

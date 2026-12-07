@@ -1,6 +1,6 @@
 import { Crown } from 'lucide-react';
 import { lazy } from 'react';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 import type { BoardSpec } from './rules';
 
 export interface ChessPublic {
@@ -18,6 +18,8 @@ export default defineStage<ChessPublic, Record<string, never>, ChessView>({
   description: 'Every move must capture. Clear the board down to a single piece. Verified by the rules on the server — any valid solution counts.',
   icon: Crown,
   hue: 265,
+  category: 'logic',
+  order: 7,
   chrome: 'standard',
   width: 'wide',
   hasBody: true,

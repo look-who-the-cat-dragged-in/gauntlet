@@ -215,7 +215,7 @@ export function NewTeamDialog({ open, onOpenChange }: { open: boolean; onOpenCha
     >
       <Stack gap={14}>
         <Field label="Name" hint="Players see it on their board.">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Sam & Jess" autoFocus />
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Team name" autoFocus />
         </Field>
         {(dash.data?.campaigns.length ?? 0) > 1 && (
           <Field label="Puzzle" hint="Which puzzle this team plays. You can move them later.">

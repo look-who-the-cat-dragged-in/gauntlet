@@ -11,6 +11,7 @@ import { AdminSignIn } from './AdminSignIn';
 import { CampaignProvider } from './campaign';
 import { Layout } from './Layout';
 import { Guide } from './pages/Guide';
+import { Library } from './pages/Library';
 import { Messages } from './pages/Messages';
 import { Overview } from './pages/Overview';
 import { PlayerDetailPage } from './pages/PlayerDetail';
@@ -89,6 +90,7 @@ function Gate({ theme, setTheme }: { theme: ReturnType<typeof useAdminTheme>[0];
         <Route path="messages" element={<Messages />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="guide" element={<Guide />} />
+        <Route path="library" element={<Library />} />
         <Route path="*" element={<Overview />} />
       </Routes>
     </Layout>

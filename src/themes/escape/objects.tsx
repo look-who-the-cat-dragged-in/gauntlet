@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import type { ObjectKind, RoomStyle } from '../types';
+import type { ObjectKind, RoomStyle } from './types';
 
 /**
  * The escape room's furniture. Each object is drawn in a 100 × 100 box and

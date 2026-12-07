@@ -1,9 +1,9 @@
 import { MapPinned } from 'lucide-react';
 import { lazy } from 'react';
 import type { MediaItem } from '../shared/media';
-import { defineStage } from '../types';
-import type { Tiles } from './MapView';
-import { fmtDistance, KING_GEORGE, M_PER_MILE, type Units } from './units';
+import { defineStage } from '../../sdk/define';
+import type { Tiles } from '../../ui/map/MapView';
+import { fmtDistance, DEFAULT_CENTER, M_PER_MILE, type Units } from './units';
 
 /**
  * Pin the spot — a GeoGuessr-style hunt. Photos of a place; drop a pin on the
@@ -53,6 +53,8 @@ export default defineStage<GeoPublic, GeoSecret, GeoView>({
   description: 'Photos of a place; they drop a pin on a map and must land within the distance you set (say, a quarter mile). Misses can tell them how far off they are.',
   icon: MapPinned,
   hue: 135,
+  category: 'media',
+  order: 2,
   chrome: 'standard',
   width: 'wide',
   hasBody: true,
@@ -67,7 +69,7 @@ export default defineStage<GeoPublic, GeoSecret, GeoView>({
         public: {
           body: 'Somewhere in King George. Drop a pin within a quarter mile.',
           images: [],
-          center: KING_GEORGE,
+          center: DEFAULT_CENTER,
           zoom: 12,
           tiles: 'satellite',
           units: 'imperial',

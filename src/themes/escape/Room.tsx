@@ -1,4 +1,4 @@
-import type { RoomStyle } from '../types';
+import type { RoomStyle } from './types';
 import { ROOM_STYLES } from './objects';
 
 /**

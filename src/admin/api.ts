@@ -26,7 +26,7 @@ export interface Settings {
  */
 export interface Campaign {
   id: string;
-  /** What you call it in the control panel ("Mom & Dad"). */
+  /** What you call it in the control panel (who it's for, which year…). */
   name: string;
   /** What its players see in the header. */
   title: string;
@@ -49,6 +49,9 @@ export interface Campaign {
   targetMinutes: number;
   position: number;
   gmNotes: string;
+  /** Finished and kept for reference: hidden from pickers, listed in the Library. */
+  archived: boolean;
+  archivedAt: string | null;
   stageCount: number;
   liveCount: number;
   teamCount: number;
@@ -375,7 +378,7 @@ export const liveTotal = (d: Pick<Dashboard, 'campaigns'>, campaignId: string | 
 export const allStageTitles = (d: Pick<Dashboard, 'stageTitles'>) =>
   Object.entries(d.stageTitles ?? {}).map(([id, title]) => ({ id, title }));
 
-/** A puzzle's name for labels ("Mom & Dad"). */
+/** A puzzle's name for labels. */
 export const campaignName = (d: Pick<Dashboard, 'campaigns'>, id: string | undefined) => d.campaigns.find((c) => c.id === id)?.name ?? 'Puzzle';
 
 /* ---------- Queries (poll while the tab is visible) ---------- */

@@ -27,7 +27,7 @@ revoke all on schema game from public;
 create table if not exists game.settings (
   id                          int primary key default 1 check (id = 1),
   title                       text not null default 'The Gauntlet',
-  tagline                     text not null default 'Every lock has a key.',
+  tagline                     text not null default '',
   signin_note                 text not null default '',
   complete_title              text not null default 'You made it.',
   complete_body               text not null default 'Every stage, solved. Well played, {player}.',
@@ -269,11 +269,15 @@ create or replace trigger stages_bump_revision
 -- Older databases are upgraded by 05_migrate.sql: everything that existed
 -- becomes the first puzzle, so nothing changes for teams already playing.
 --
--- theme         'classic' · the original board / path
---               'island'  · a little island of residents who each need help
---               'escape'  · an escape-room building, one floor per section
--- theme_config  presentation only (island name, residents, floor names…).
+-- theme         id of a style plugin (a folder in src/themes/). The database
+--               doesn't know the list; unknown ids fall back to 'classic',
+--               which must always be installed.
+-- theme_config  presentation only, understood by that style alone (an
+--               island's residents, an escape room's floors…).
 --               Sent to players, so never put an answer in it.
+-- archived      finished puzzles kept for reference ("Previous puzzles" in
+--               the control panel's Library). Hidden from pickers; teams and
+--               progress are untouched.
 -- ---------------------------------------------------------------------------
 create table if not exists game.campaigns (
   id                 uuid primary key default gen_random_uuid(),
@@ -301,11 +305,14 @@ create table if not exists game.campaigns (
   updated_at         timestamptz not null default now()
 );
 
+alter table game.campaigns add column if not exists archived boolean not null default false;
+alter table game.campaigns add column if not exists archived_at timestamptz;
+
 alter table game.stages add column if not exists campaign_id uuid references game.campaigns (id) on delete cascade;
 alter table game.teams  add column if not exists campaign_id uuid references game.campaigns (id) on delete restrict;
--- placement   where the stage lives inside its puzzle's theme: which island
---             resident asks for it, or which object on which escape-room
---             floor hides it. Presentation only — sent to players.
+-- placement   where the stage lives inside its puzzle's style (which
+--             resident asks for it, which object hides it…). Free-form JSON
+--             understood by the style alone. Presentation only — sent to players.
 alter table game.stages add column if not exists placement jsonb not null default '{}'::jsonb;
 create index if not exists stages_campaign_order_idx on game.stages (campaign_id, position, created_at);
 create index if not exists teams_campaign_idx on game.teams (campaign_id);
@@ -318,7 +325,7 @@ create or replace function game.tg_default_campaign() returns trigger
 language plpgsql as $$
 begin
   if new.campaign_id is null then
-    select id into new.campaign_id from game.campaigns order by position, created_at limit 1;
+    select id into new.campaign_id from game.campaigns order by archived, position, created_at limit 1;
   end if;
   return new;
 end $$;

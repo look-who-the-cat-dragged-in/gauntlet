@@ -18,7 +18,8 @@ function sqlFiles(dir) {
 function stageFiles() {
   const abs = join(ROOT, 'src/stages');
   return readdirSync(abs, { withFileTypes: true })
-    .filter((d) => d.isDirectory())
+    // "_template" (and any other "_" folder) is a starting point, not a plugin.
+    .filter((d) => d.isDirectory() && !d.name.startsWith('_'))
     .map((d) => join(abs, d.name, 'server.sql'))
     .filter((f) => existsSync(f))
     .sort();

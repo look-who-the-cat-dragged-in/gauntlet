@@ -1,4 +1,4 @@
-import type { BuildKind, IslandConfig, Resident } from '../types';
+import type { BuildKind, IslandConfig, Resident } from './types';
 import { DEFAULT_LOOK, type AvatarLook } from '../avatar/look';
 
 /**

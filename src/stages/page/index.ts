@@ -1,7 +1,7 @@
 import { FileText } from 'lucide-react';
 import { lazy } from 'react';
 import type { MediaItem } from '../shared/media';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 
 /**
  * Page — the plain, generic one. Your title, your words (markdown), optional
@@ -31,6 +31,8 @@ export default defineStage<PagePublic, Record<string, never>, PageView>({
   description: 'A plain page: your own title, text and photos, and a button to carry on. Instructions, a welcome, a story beat — anything.',
   icon: FileText,
   hue: 200,
+  category: 'story',
+  order: 1,
   chrome: 'standard',
   width: 'narrow',
   hasBody: true,

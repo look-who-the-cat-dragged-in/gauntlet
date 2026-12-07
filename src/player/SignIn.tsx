@@ -80,7 +80,7 @@ export function SignIn({ onSignedIn, ended }: { onSignedIn: (token: string) => v
               spellCheck={false}
               value={key}
               onChange={(e) => setKey(e.target.value)}
-              placeholder="the key you found"
+              placeholder="your key"
             />
           </Field>
           <div className={s.formError} role="alert">

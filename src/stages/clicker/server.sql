@@ -14,10 +14,8 @@
 -- state: { count (team total),
 --          members: { <player>: { count, session, seed, lastBatchAt, sessions } } }
 
-create or replace function game.click_rand(p_seed bigint, p_k bigint, p_j int) returns float8
-language sql immutable parallel safe as $$
-  select game.hash31(p_seed + p_k * 7919 + p_j * 104729)::float8 / 2147483647.0
-$$;
+-- game.click_rand (seeded randomness) lives in db/core/10_helpers.sql: other
+-- types use it too.
 
 -- Button rect for click index k inside an arena of w × h CSS pixels.
 create or replace function game.click_rect(p_seed bigint, p_k bigint, p_w int, p_h int, p_size jsonb,

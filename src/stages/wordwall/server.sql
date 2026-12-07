@@ -97,3 +97,12 @@ begin
   perform game.record_attempt(p_player, p_stage, v_input, v_ok);
   return jsonb_build_object('solved', v_ok, 'correct', v_ok);
 end $$;
+
+-- Control-panel facts (game.dispatch_meta): the editor never downloads the
+-- secret text, but the stage list and checks want to know how long it is.
+create or replace function game.meta_wordwall(s game.stages) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('wordCount',
+    case when btrim(coalesce(s.secret_config ->> 'text', '')) = '' then 0
+         else coalesce(array_length(regexp_split_to_array(btrim(s.secret_config ->> 'text'), E'[ \t\r\n\f\v]+'), 1), 0) end)
+$$;

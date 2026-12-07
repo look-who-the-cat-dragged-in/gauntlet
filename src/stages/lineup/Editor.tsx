@@ -1,13 +1,13 @@
 import { CardSection, Field, NumberInput, Row, Stack, Switch } from '../../ui';
 import { MarkdownField } from '../shared/EditorKit';
-import type { IslandConfig } from '../../themes/types';
 import type { EditorProps } from '../types';
 import type { LineupPublic } from './index';
 
 export default function LineupEditor({ value, onChange, campaign }: EditorProps<LineupPublic>) {
   const p = value.public;
   const set = (patch: Partial<LineupPublic>) => onChange({ ...value, public: { ...p, ...patch } });
-  const residents = campaign?.theme === 'island' ? ((campaign.themeConfig as IslandConfig).residents ?? []) : [];
+  // Characters lent by the puzzle's style (empty for styles without any).
+  const cast = (campaign?.cast ?? []).filter((c) => c.look);
   return (
     <CardSection title="The lineup">
       <Stack gap={14}>
@@ -20,15 +20,15 @@ export default function LineupEditor({ value, onChange, campaign }: EditorProps<
             <NumberInput integer min={3} max={12} value={p.size} onChange={(v) => set({ size: v ?? 7 })} />
           </Field>
         </Row>
-        {residents.length > 0 ? (
+        {cast.length > 0 ? (
           <Switch
             checked={(p.people?.length ?? 0) > 0}
-            onCheckedChange={(on) => set({ people: on ? residents.map((r) => ({ name: r.name, look: r.look })) : [] })}
-            label={`Use the island’s residents as suspects (${residents.length})`}
-            hint="Off: a random crowd. Switch off and on again to pick up resident changes."
+            onCheckedChange={(on) => set({ people: on ? cast.map((r) => ({ name: r.name, look: r.look! })) : [] })}
+            label={`Use this puzzle’s characters as suspects (${cast.length})`}
+            hint="Off: a random crowd. Switch off and on again to pick up changes to the characters."
           />
         ) : (
-          <span style={{ fontSize: 13, color: 'var(--text-3)' }}>Suspects are a random crowd (in an island puzzle you can use the residents instead).</span>
+          <span style={{ fontSize: 13, color: 'var(--text-3)' }}>Suspects are a random crowd. Puzzles whose style has characters can use those instead.</span>
         )}
       </Stack>
     </CardSection>

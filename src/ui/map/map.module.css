@@ -1,0 +1,9 @@
+/* Leaflet host. Shared by the finale picker and any stage plugin that needs a map. */
+.map {
+  width: 100%;
+  background: var(--surface-2);
+  z-index: 0;
+}
+.map :global(.leaflet-container) {
+  font-family: var(--font-sans);
+}

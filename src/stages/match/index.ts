@@ -2,7 +2,7 @@ import { HeartHandshake } from 'lucide-react';
 import { lazy } from 'react';
 import type { AvatarLook } from '../../themes/avatar/look';
 import type { MediaItem } from '../shared/media';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 
 /**
  * Match-up — pair everything on the left with something on the right.
@@ -48,9 +48,11 @@ const card = (id: string, label: string, note = ''): MatchCard => ({ id, label, 
 export default defineStage<MatchPublic, MatchSecret, MatchView>({
   type: 'match',
   label: 'Match-up',
-  description: 'Pair each thing on the left with one on the right: matchmaker for the island’s singles, Santa’s mixed-up presents, quotes to people…',
+  description: 'Pair each thing on the left with one on the right: couples, gifts to people, quotes to who said them… Cards can show photos or characters lent by the puzzle’s style.',
   icon: HeartHandshake,
   hue: 330,
+  category: 'logic',
+  order: 2,
   chrome: 'standard',
   width: 'wide',
   hasBody: true,

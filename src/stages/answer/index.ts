@@ -2,7 +2,7 @@ import { TextCursorInput } from 'lucide-react';
 import { lazy } from 'react';
 import { DEFAULT_ANSWER, formatDuration, type AnswerSpec } from '../../lib/answers';
 import type { MediaItem } from '../shared/media';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 
 export interface AnswerPublic {
   body: string;
@@ -34,6 +34,8 @@ export default defineStage<AnswerPublic, AnswerSecret, AnswerView>({
   description: 'Instructions and optional photos; the player types an answer you define — exact text, one of several, a number range or a time.',
   icon: TextCursorInput,
   hue: 28,
+  category: 'words',
+  order: 1,
   chrome: 'standard',
   width: 'narrow',
   hasBody: true,

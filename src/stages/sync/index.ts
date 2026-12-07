@@ -1,7 +1,7 @@
 import { Users } from 'lucide-react';
 import { lazy } from 'react';
 import { fmtDuration } from '../../lib/format';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 import { syncOdds } from './odds';
 
 /**
@@ -55,6 +55,8 @@ export default defineStage<SyncPublic, SyncSecret, SyncView>({
   description: 'Everyone on the team presses their button at exactly the same moment — within a tolerance you set. Needs both of them, together.',
   icon: Users,
   hue: 290,
+  category: 'action',
+  order: 8,
   chrome: 'standard',
   width: 'narrow',
   hasBody: true,

@@ -1,6 +1,6 @@
 import { Circle } from 'lucide-react';
 import { lazy } from 'react';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 
 /**
  * Perfect circle — draw one circle, freehand, in one stroke. The server
@@ -58,6 +58,8 @@ export default defineStage<CirclePublic, CircleSecret, CircleView>({
   description: 'Draw a circle freehand, in one stroke, and hit the accuracy you set. Scored on the server, so nobody can fake a 100.',
   icon: Circle,
   hue: 180,
+  category: 'action',
+  order: 5,
   chrome: 'standard',
   width: 'narrow',
   hasBody: true,

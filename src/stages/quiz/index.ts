@@ -3,7 +3,7 @@ import { lazy } from 'react';
 import { DEFAULT_ANSWER, type AnswerSpec } from '../../lib/answers';
 import type { DocumentRef } from '../shared/EditorKit';
 import type { MediaItem } from '../shared/media';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 import { marvelQuiz } from './marvel';
 
 /**
@@ -63,6 +63,8 @@ export default defineStage<QuizPublic, QuizSecret, QuizView>({
   description: 'A round of questions — multiple choice or typed — marked together on the server. Hit the pass mark to get through.',
   icon: ListChecks,
   hue: 0,
+  category: 'words',
+  order: 2,
   chrome: 'standard',
   width: 'narrow',
   hasBody: true,

@@ -1,5 +1,5 @@
 -- ###########################################################################
---  The Gauntlet · database setup  (build 814ea1c6f762)
+--  The Gauntlet · database setup  (build 77cbb1f36171)
 --
 --  Paste this entire file into Supabase → SQL Editor → New query → Run.
 --  It is safe to run again after every update: it only creates or replaces
@@ -41,7 +41,7 @@ revoke all on schema game from public;
 create table if not exists game.settings (
   id                          int primary key default 1 check (id = 1),
   title                       text not null default 'The Gauntlet',
-  tagline                     text not null default 'Every lock has a key.',
+  tagline                     text not null default '',
   signin_note                 text not null default '',
   complete_title              text not null default 'You made it.',
   complete_body               text not null default 'Every stage, solved. Well played, {player}.',
@@ -283,11 +283,15 @@ create or replace trigger stages_bump_revision
 -- Older databases are upgraded by 05_migrate.sql: everything that existed
 -- becomes the first puzzle, so nothing changes for teams already playing.
 --
--- theme         'classic' · the original board / path
---               'island'  · a little island of residents who each need help
---               'escape'  · an escape-room building, one floor per section
--- theme_config  presentation only (island name, residents, floor names…).
+-- theme         id of a style plugin (a folder in src/themes/). The database
+--               doesn't know the list; unknown ids fall back to 'classic',
+--               which must always be installed.
+-- theme_config  presentation only, understood by that style alone (an
+--               island's residents, an escape room's floors…).
 --               Sent to players, so never put an answer in it.
+-- archived      finished puzzles kept for reference ("Previous puzzles" in
+--               the control panel's Library). Hidden from pickers; teams and
+--               progress are untouched.
 -- ---------------------------------------------------------------------------
 create table if not exists game.campaigns (
   id                 uuid primary key default gen_random_uuid(),
@@ -315,11 +319,14 @@ create table if not exists game.campaigns (
   updated_at         timestamptz not null default now()
 );
 
+alter table game.campaigns add column if not exists archived boolean not null default false;
+alter table game.campaigns add column if not exists archived_at timestamptz;
+
 alter table game.stages add column if not exists campaign_id uuid references game.campaigns (id) on delete cascade;
 alter table game.teams  add column if not exists campaign_id uuid references game.campaigns (id) on delete restrict;
--- placement   where the stage lives inside its puzzle's theme: which island
---             resident asks for it, or which object on which escape-room
---             floor hides it. Presentation only — sent to players.
+-- placement   where the stage lives inside its puzzle's style (which
+--             resident asks for it, which object hides it…). Free-form JSON
+--             understood by the style alone. Presentation only — sent to players.
 alter table game.stages add column if not exists placement jsonb not null default '{}'::jsonb;
 create index if not exists stages_campaign_order_idx on game.stages (campaign_id, position, created_at);
 create index if not exists teams_campaign_idx on game.teams (campaign_id);
@@ -332,7 +339,7 @@ create or replace function game.tg_default_campaign() returns trigger
 language plpgsql as $$
 begin
   if new.campaign_id is null then
-    select id into new.campaign_id from game.campaigns order by position, created_at limit 1;
+    select id into new.campaign_id from game.campaigns order by archived, position, created_at limit 1;
   end if;
   return new;
 end $$;
@@ -506,6 +513,20 @@ begin
   return (s * 48271) % 2147483647;
 end $$;
 
+-- Deterministic random number in [0, 1) for (seed, k, j) — the SQL mirror of
+-- hashRand() in src/lib/prng.ts (exported by the plugin SDK). Timed games use
+-- it to replay a server-issued seed exactly. Pure and shared by any type.
+create or replace function game.hash_rand(p_seed bigint, p_k bigint, p_j int) returns float8
+language sql immutable parallel safe as $$
+  select game.hash31(p_seed + p_k * 7919 + p_j * 104729)::float8 / 2147483647.0
+$$;
+
+-- The same function under the name the first types used for it.
+create or replace function game.click_rand(p_seed bigint, p_k bigint, p_j int) returns float8
+language sql immutable parallel safe as $$
+  select game.hash_rand(p_seed, p_k, p_j)
+$$;
+
 -- Keys & answers -------------------------------------------------------------
 
 -- Access keys are case-insensitive and ignore spaces/punctuation, so
@@ -613,9 +634,11 @@ $$;
 -- answer "which puzzle?" from whatever id is at hand.
 
 -- The first puzzle: where anything created without a puzzle goes.
+-- The puzzle used when a call doesn't name one: the first that isn't archived
+-- (or the first of all, if every puzzle is archived).
 create or replace function game.default_campaign() returns uuid
 language sql stable as $$
-  select id from game.campaigns order by position, created_at limit 1
+  select id from game.campaigns order by archived, position, created_at limit 1
 $$;
 
 create or replace function game.campaign_of_team(p_team uuid) returns uuid
@@ -638,7 +661,7 @@ language sql as $$
   update game.teams set revision = revision + 1 where id = p_team;
 $$;
 
--- Names of everyone on the player's team except them: "Jess" / "Jess & Sam".
+-- Names of everyone on the player's team except them: "Alex" / "Alex & Jordan".
 create or replace function game.teammate_names(p_player uuid) returns text
 language sql stable as $$
   select coalesce(string_agg(o.display_name, ' & ' order by o.created_at), '')
@@ -954,6 +977,7 @@ end $$;
 --   game.act_<type>(stage uuid, player uuid, action text, payload jsonb) → jsonb
 --                                                        (must include "solved")
 --   game.live_<type>(stage uuid, player uuid) → jsonb   (GM-only live state)
+--   game.meta_<type>(s game.stages) → jsonb             (GM-only config facts)
 -- `player` is the person acting; their team's shared state is reached through
 -- game.progress_state(player, stage). Adding a new puzzle type never requires
 -- touching this file.
@@ -990,6 +1014,21 @@ begin
     return game.progress_state(p_player, p_stage.id) - 'members';
   end if;
   execute format('select game.%I($1, $2)', 'live_' || p_stage.type) into v using p_stage.id, p_player;
+  return coalesce(v, '{}'::jsonb);
+end $$;
+
+-- Optional extra facts about a stage's config for the control panel — e.g. a
+-- word count of secret text the editor shouldn't download. A type opts in by
+-- defining game.meta_<type>(s game.stages) → jsonb; the result reaches the
+-- editor as EditorProps.meta and summarize()/issues()/estimate() as `meta`.
+create or replace function game.dispatch_meta(p_stage game.stages) returns jsonb
+language plpgsql stable as $$
+declare v jsonb;
+begin
+  if to_regprocedure(format('game.%I(game.stages)', 'meta_' || p_stage.type)) is null then
+    return '{}'::jsonb;
+  end if;
+  execute format('select game.%I($1)', 'meta_' || p_stage.type) into v using p_stage;
   return coalesce(v, '{}'::jsonb);
 end $$;
 
@@ -1321,8 +1360,9 @@ language sql stable as $$
   select jsonb_build_object(
     'phase', (select phase from cur),
     'solved', (select count(*) from rows where solved_at is not null),
-    -- The island's happiness meter needs the total, so that theme always gets it.
-    'total', case when st.show_stage_total or st.theme = 'island' then game.live_stage_count(st.id) end,
+    -- Styles that need the total (a progress meter) turn show_stage_total on
+    -- through ThemeModule.requires; the server just follows the setting.
+    'total', case when st.show_stage_total then game.live_stage_count(st.id) end,
     'items', coalesce((
       select jsonb_agg(jsonb_build_object(
                'id', r.id, 'type', r.type, 'title', r.title,
@@ -1720,6 +1760,7 @@ language sql stable as $$
     'finaleLat', c.finale_lat, 'finaleLng', c.finale_lng, 'finaleLabel', c.finale_label,
     'finaleNote', c.finale_note, 'finaleMapLink', c.finale_map_link,
     'targetMinutes', c.target_minutes, 'position', c.position, 'gmNotes', c.gm_notes,
+    'archived', c.archived, 'archivedAt', c.archived_at,
     'stageCount', (select count(*) from game.stages s where s.campaign_id = c.id),
     'liveCount', game.live_stage_count(c.id),
     'teamCount', (select count(*) from game.teams t where t.campaign_id = c.id and not t.is_preview),
@@ -1742,10 +1783,7 @@ language sql stable as $$
     'checkpoint', s.checkpoint, 'estMinutes', s.est_minutes,
     'publicConfig', s.public_config,
     'secretConfig', case when p_full then s.secret_config else s.secret_config - 'text' end,
-    'meta', case when s.type = 'wordwall'
-                 then jsonb_build_object('wordCount', case when btrim(coalesce(s.secret_config ->> 'text', '')) = '' then 0
-                   else coalesce(array_length(regexp_split_to_array(btrim(s.secret_config ->> 'text'), E'[ \t\r\n\f\v]+'), 1), 0) end)
-                 else '{}'::jsonb end,
+    'meta', game.dispatch_meta(s),
     'gmNotes', s.gm_notes, 'createdAt', s.created_at, 'updatedAt', s.updated_at)
 $$;
 
@@ -2638,7 +2676,7 @@ end $$;
 --   { name, title, tagline, theme, themeConfig, playMode, showStageNumbers,
 --     showStageTotal, waitingNote, completeTitle, completeBody, completeImage,
 --     finaleLat, finaleLng, finaleLabel, finaleNote, finaleMapLink,
---     targetMinutes, gmNotes }
+--     targetMinutes, gmNotes, archived }
 create or replace function game.save_campaign(p_id uuid, p jsonb) returns game.campaigns
 language plpgsql as $$
 declare
@@ -2675,6 +2713,10 @@ begin
     finale_map_link    = coalesce((p ->> 'finaleMapLink')::boolean, finale_map_link),
     target_minutes     = greatest(10, least(100000, coalesce((p ->> 'targetMinutes')::int, target_minutes))),
     gm_notes           = coalesce(p ->> 'gmNotes', gm_notes),
+    archived           = coalesce((p ->> 'archived')::boolean, archived),
+    archived_at        = case when p ? 'archived'
+                              then case when (p ->> 'archived')::boolean then coalesce(archived_at, now()) end
+                              else archived_at end,
     updated_at         = now()
   where id = p_id
   returning * into c;
@@ -3388,10 +3430,8 @@ $$;
 -- state: { count (team total),
 --          members: { <player>: { count, session, seed, lastBatchAt, sessions } } }
 
-create or replace function game.click_rand(p_seed bigint, p_k bigint, p_j int) returns float8
-language sql immutable parallel safe as $$
-  select game.hash31(p_seed + p_k * 7919 + p_j * 104729)::float8 / 2147483647.0
-$$;
+-- game.click_rand (seeded randomness) lives in db/core/10_helpers.sql: other
+-- types use it too.
 
 -- Button rect for click index k inside an arena of w × h CSS pixels.
 create or replace function game.click_rect(p_seed bigint, p_k bigint, p_w int, p_h int, p_size jsonb,
@@ -5797,6 +5837,15 @@ begin
   perform game.record_attempt(p_player, p_stage, v_input, v_ok);
   return jsonb_build_object('solved', v_ok, 'correct', v_ok);
 end $$;
+
+-- Control-panel facts (game.dispatch_meta): the editor never downloads the
+-- secret text, but the stage list and checks want to know how long it is.
+create or replace function game.meta_wordwall(s game.stages) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('wordCount',
+    case when btrim(coalesce(s.secret_config ->> 'text', '')) = '' then 0
+         else coalesce(array_length(regexp_split_to_array(btrim(s.secret_config ->> 'text'), E'[ \t\r\n\f\v]+'), 1), 0) end)
+$$;
 
 -- ===========================================================================
 -- db/final/90_storage.sql

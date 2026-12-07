@@ -5,7 +5,8 @@ import { Button, CardSection, Field, IconButton, Input, Row, Segmented, Stack, T
 import { Avatar } from '../avatar/Avatar';
 import { AvatarBuilder } from '../avatar/AvatarBuilder';
 import { randomLook } from '../avatar/look';
-import type { ConfigEditorProps, IslandConfig, Resident } from '../types';
+import type { ConfigEditorProps } from '../types';
+import type { IslandConfig, Resident } from './types';
 import { defaultIslandConfig } from './defaults';
 import s from './editor.module.css';
 

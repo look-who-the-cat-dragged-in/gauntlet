@@ -1,7 +1,7 @@
 import { KeyRound } from 'lucide-react';
 import { lazy } from 'react';
 import { fmtDuration } from '../../lib/format';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 import { crackOdds } from './odds';
 
 export interface PasscodeTier {
@@ -40,6 +40,8 @@ export default defineStage<PasscodePublic, PasscodeSecret, PasscodeView>({
   description: 'Brute-force a random numeric code before it changes. Fixed length and timer, or let the player pick their odds.',
   icon: KeyRound,
   hue: 160,
+  category: 'logic',
+  order: 1,
   chrome: 'standard',
   width: 'narrow',
   hasBody: true,

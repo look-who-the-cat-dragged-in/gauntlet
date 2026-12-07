@@ -1,6 +1,5 @@
-import { STAGE_MODULES } from '../../stages/registry';
 import { CardSection, Stack } from '../../ui';
-import { PageHeader, StageIcon } from '../components/bits';
+import { PageHeader } from '../components/bits';
 import s from '../admin.module.css';
 
 export function Guide() {
@@ -15,8 +14,8 @@ export function Guide() {
                 <b>Teams → New team</b> for the real players (keep <b>Wait for everyone</b> on), and a <b>playtest team</b> for trial runs.
               </li>
               <li>
-                <b>New player</b> for each person, on their team. Each gets their own username and key — use <b>From ducks</b> to spell a key out of
-                duck colours.
+                <b>New player</b> for each person, on their team. Each gets their own username and key — <b>Random</b> rolls one, and <b>From a list</b>
+                spells one from the first letters of some words (handy when the key is hidden in real objects).
               </li>
               <li>
                 <b>Stages → Add stage</b>. New stages are <b>drafts</b>; configure, hit <b>Preview</b>, then flip them <b>Live</b>.
@@ -35,7 +34,7 @@ export function Guide() {
           <div className={s.guide}>
             <ul>
               <li>
-                <b>Puzzles → New puzzle</b> makes a separate puzzle — its own stages, theme, finish screen and hidden prize. Make one per family team.
+                <b>Puzzles → New puzzle</b> makes a separate puzzle — its own stages, style, finish screen and hidden prize. Make one per team.
               </li>
               <li>
                 Every <b>team plays exactly one puzzle</b> (pick it when you create the team; move it later from the team’s settings). Teams on different
@@ -50,13 +49,16 @@ export function Guide() {
                 but never its prize location.
               </li>
               <li>
-                <b>Themes:</b> <i>Classic</i> is the card board. <i>Island life</i> turns each challenge into a resident asking for a favour — build the
-                residents under the puzzle’s settings, then on each stage pick who asks and what it builds. <i>Escape room</i> puts each challenge inside an
-                object; every checkpoint on the Stages page starts the next floor up.
+                Each puzzle has a <b>style</b> — how its board looks. Some styles add their own settings (residents, floors…) on the puzzle’s page, and
+                a “where it sits” card on each stage. Styles never change answers.
               </li>
               <li>
-                New island and escape puzzles can start with a <b>starter set</b> of challenges (as drafts), already placed. Replace the placeholder answers
-                and photos before going live.
+                A new puzzle can start with a style’s <b>starter challenges</b> (as drafts), already placed. Replace the placeholder answers and photos
+                before going live.
+              </li>
+              <li>
+                When a puzzle is over, <b>Archive</b> it from its page. It’s kept under <b>Library → Previous puzzles</b> and can be restored or copied
+                for next time.
               </li>
             </ul>
           </div>
@@ -137,18 +139,12 @@ export function Guide() {
           </div>
         </CardSection>
 
-        <CardSection title="Stage types">
-          <div className={s.typeList}>
-            {STAGE_MODULES.map((m) => (
-              <div key={m.type} className={s.typeItem}>
-                <StageIcon type={m.type} />
-                <div className={s.guide}>
-                  <b>{m.label}</b>
-                  <p>{m.description}</p>
-                  {m.coop && <p style={{ color: 'var(--text-3)' }}>Together: {m.coop}</p>}
-                </div>
-              </div>
-            ))}
+        <CardSection title="Puzzle types and styles">
+          <div className={s.guide}>
+            <p>
+              Every kind of challenge (a crossword, a coin flip…) and every style is a plugin. The <b>Library</b>, linked at the bottom of the
+              sidebar, lists what’s installed, with descriptions, plus your previous puzzles.
+            </p>
           </div>
         </CardSection>
 
@@ -163,7 +159,7 @@ export function Guide() {
               <li>The wall of words is drawn on a canvas from an obfuscated stream — nothing to select, search or copy.</li>
               <li>
                 Honest limit: the In sync press time comes from the phone (after syncing its clock with the server), so someone who rewrote the page
-                could fake it. Nobody at Christmas dinner is doing that.
+                could fake it. For a game among friends, that's a fair trade.
               </li>
             </ul>
           </div>

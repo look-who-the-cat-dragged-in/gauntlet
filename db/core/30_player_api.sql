@@ -128,8 +128,9 @@ language sql stable as $$
   select jsonb_build_object(
     'phase', (select phase from cur),
     'solved', (select count(*) from rows where solved_at is not null),
-    -- The island's happiness meter needs the total, so that theme always gets it.
-    'total', case when st.show_stage_total or st.theme = 'island' then game.live_stage_count(st.id) end,
+    -- Styles that need the total (a progress meter) turn show_stage_total on
+    -- through ThemeModule.requires; the server just follows the setting.
+    'total', case when st.show_stage_total then game.live_stage_count(st.id) end,
     'items', coalesce((
       select jsonb_agg(jsonb_build_object(
                'id', r.id, 'type', r.type, 'title', r.title,

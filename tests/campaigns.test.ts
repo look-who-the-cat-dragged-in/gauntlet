@@ -73,8 +73,11 @@ describe('puzzles', () => {
     expect(a.game).toMatchObject({ theme: 'island', campaignId: island.id });
     expect(a.board.items.map((x: any) => x.title)).toEqual(['Island one', 'Island two']);
     expect(a.board.items[0].placement.request).toBe('Help me!');
-    // The island's happiness meter always gets the total.
-    expect(a.board.total).toBe(2);
+    // The server has no per-style rules: the total follows the puzzle setting
+    // (the control panel turns it on for styles that require it).
+    expect(a.board.total).toBeNull();
+    await f.admin('admin_campaign_save', { p_id: island.id, p: { showStageTotal: true } });
+    expect((await f.state(sis.token)).board.total).toBe(2);
 
     const b = await f.state(dad.token);
     expect(b.game.theme).toBe('escape');
@@ -151,5 +154,19 @@ describe('puzzles', () => {
     expect(view.status).toBe('playing');
     expect(view.game.theme).toBe('escape');
     expect(view.stage.placement).toMatchObject({ object: 'safe' });
+  });
+
+  it('archives and restores a puzzle without touching its teams', async () => {
+    const before = await f.admin<any[]>('admin_campaigns');
+    const first = before[0];
+    const saved = await f.admin('admin_campaign_save', { p_id: first.id, p: { archived: true } });
+    expect(saved).toMatchObject({ archived: true });
+    expect(saved.archivedAt).toBeTruthy();
+    // Calls that don't name a puzzle skip archived ones.
+    const dash = await f.admin('admin_dashboard');
+    expect(dash.campaign.id).not.toBe(first.id);
+    expect(dash.campaigns.find((c: any) => c.id === first.id).archived).toBe(true);
+    const back = await f.admin('admin_campaign_save', { p_id: first.id, p: { archived: false } });
+    expect(back).toMatchObject({ archived: false, archivedAt: null });
   });
 });

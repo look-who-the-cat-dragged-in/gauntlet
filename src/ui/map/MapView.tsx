@@ -1,7 +1,7 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef } from 'react';
-import s from './geo.module.css';
+import s from './map.module.css';
 
 /**
  * A thin React wrapper around Leaflet. Markers are drawn as plain circles

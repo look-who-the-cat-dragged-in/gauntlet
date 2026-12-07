@@ -1,7 +1,7 @@
 import { ScanSearch } from 'lucide-react';
 import { lazy } from 'react';
 import type { MediaItem } from '../shared/media';
-import { defineStage } from '../types';
+import { defineStage } from '../../sdk/define';
 import type { Mask } from './mask';
 
 /**
@@ -41,6 +41,8 @@ export default defineStage<HotspotPublic, HotspotSecret, HotspotView>({
   description: 'Hide something in your photos, shade in where it is, and make them find it — one picture after another. Pinch-to-zoom on phones.',
   icon: ScanSearch,
   hue: 45,
+  category: 'media',
+  order: 1,
   chrome: 'standard',
   width: 'wide',
   hasBody: true,
@@ -72,7 +74,9 @@ export default defineStage<HotspotPublic, HotspotSecret, HotspotView>({
     return [{ label: 'Found', value: `${live.found ?? 0}/${live.total ?? '?'}` }];
   },
   estimate({ public: p }) {
-    const n = p.images?.length ?? 1;
+    const n = p.images?.length ?? 0;
+    // No pictures yet: nothing to estimate (the game master's own guess is used).
+    if (!n) return null;
     return { minutes: n * 2.5, high: n * 6, splittable: true, rough: true, basis: `${n} pictures` };
   },
 });
