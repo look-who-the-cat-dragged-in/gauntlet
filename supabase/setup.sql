@@ -1,5 +1,5 @@
 -- ###########################################################################
---  The Gauntlet · database setup  (build 77cbb1f36171)
+--  The Gauntlet · database setup  (build 58e4aed3571d)
 --
 --  Paste this entire file into Supabase → SQL Editor → New query → Run.
 --  It is safe to run again after every update: it only creates or replaces
@@ -4583,7 +4583,8 @@ $$;
 -- person keeps their own streak; the first to reach the target solves it.
 --
 -- public_config: { body, mode: 'line' | 'versus', streak, unit }
--- secret_config: { items: [{ id, name, count, note, image }], margin }
+-- secret_config: { items: [{ id, name, count, note, image, list?, margin?, source?, ref? }], margin }
+--   `list` (optional) is revealed with the count after a guess; source/ref stay GM-only.
 -- member state:  { streak, best, q: { a, b, line }, recent: [ids] }
 
 create or replace function game.ou_item(p_stage game.stages, p_id text) returns jsonb
@@ -4598,6 +4599,15 @@ language sql immutable as $$
     'a', jsonb_build_object('name', game.ou_item(p_stage, p_q ->> 'a') ->> 'name', 'image', game.ou_item(p_stage, p_q ->> 'a') -> 'image'),
     'b', case when p_q ? 'b' then jsonb_build_object('name', game.ou_item(p_stage, p_q ->> 'b') ->> 'name', 'image', game.ou_item(p_stage, p_q ->> 'b') -> 'image') end,
     'line', p_q -> 'line') end
+$$;
+
+-- What one item looks like once the guess is in: the number, the note and
+-- (if the item has one) the full list behind the number. Never the GM-only
+-- fields (source, ref, margin).
+create or replace function game.ou_reveal(p_item jsonb) returns jsonb
+language sql immutable as $$
+  select jsonb_build_object('name', p_item ->> 'name', 'count', (p_item ->> 'count')::numeric, 'note', coalesce(p_item ->> 'note', ''))
+    || case when jsonb_typeof(p_item -> 'list') = 'array' then jsonb_build_object('list', p_item -> 'list') else '{}'::jsonb end
 $$;
 
 create or replace function game.view_overunder(p_stage uuid, p_player uuid) returns jsonb
@@ -4681,12 +4691,12 @@ begin
     v_b := game.ou_item(s, v_q ->> 'b');
     v_right := case v_pick when 'a' then (v_a ->> 'count')::numeric > (v_b ->> 'count')::numeric
                            when 'b' then (v_b ->> 'count')::numeric > (v_a ->> 'count')::numeric else false end;
-    v_reveal := jsonb_build_object('a', jsonb_build_object('name', v_a ->> 'name', 'count', (v_a ->> 'count')::numeric, 'note', coalesce(v_a ->> 'note', '')),
-                                   'b', jsonb_build_object('name', v_b ->> 'name', 'count', (v_b ->> 'count')::numeric, 'note', coalesce(v_b ->> 'note', '')));
+    v_reveal := jsonb_build_object('a', game.ou_reveal(v_a),
+                                   'b', game.ou_reveal(v_b));
   else
     v_right := case v_pick when 'over' then (v_a ->> 'count')::numeric > (v_q ->> 'line')::numeric
                            when 'under' then (v_a ->> 'count')::numeric < (v_q ->> 'line')::numeric else false end;
-    v_reveal := jsonb_build_object('a', jsonb_build_object('name', v_a ->> 'name', 'count', (v_a ->> 'count')::numeric, 'note', coalesce(v_a ->> 'note', '')),
+    v_reveal := jsonb_build_object('a', game.ou_reveal(v_a),
                                    'line', (v_q ->> 'line')::numeric);
   end if;
   v_right := coalesce(v_right, false);

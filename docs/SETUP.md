@@ -100,6 +100,8 @@ When new puzzle types or fixes are added to the code:
 2. Replace/commit the changed files and push (the site redeploys itself).
 3. Run the new `supabase/setup.sql` in the Supabase SQL Editor again. It only adds and replaces things and never deletes data.
 
+**December fixes (v4.1):** run the new `setup.sql` once (it only replaces one over/under function so players can see the full ingredient list after a guess — nothing is deleted, no progress is touched). Then open your **Over / under** stage in the control panel: a yellow box offers **Update starter foods…** — click it, check the summary, and **Save**. Your own foods, pictures and everyone's progress are kept. Nothing else needs doing: the Manager, rock-truck and Connections fixes are all in the site code.
+
 **Upgrading to plugins (v4):** run the new `setup.sql` once. It adds the **archive** flag to puzzles and a hook for puzzle types' control-panel facts; nothing is renamed or removed. Puzzles in a style that needs certain settings (the island always shows the stage total) are fixed automatically the first time you open the control panel. New puzzle types and styles now go in their own folder — see [PLUGINS.md](PLUGINS.md).
 
 **Upgrading to several puzzles (v3):** run the new `setup.sql` once. Everything you already had becomes your first puzzle — same stages, teams, finish screen and finale — so nothing changes for anyone mid-game. The storage bucket now also accepts PDFs (for the rulebook quiz) up to 50 MB. Then use **Puzzles → New puzzle** for the others.

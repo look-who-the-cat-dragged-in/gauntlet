@@ -81,10 +81,19 @@ Every stage stores `{ public, secret }` JSON that your editor writes:
 | `estimate(config, meta)`  |      | Minutes for one person (feeds the time budget). Return `null` if you can't know.                   |
 | `describeLive(live, now, names)` | | Turns `live_<type>` output into labelled facts on the team page.                             |
 | `coop`                |          | One line on how a team works it together.                                                           |
+| `holdsSolve`          |          | Your stage shows its own finished screen and calls `complete()` when the player taps Continue (e.g. Connections, so the last group can be read). Without it the host shows the solved screen ~4 s after the winning move even if `complete()` wasn't called. |
 
 **`PlayerStageProps`**: `view` (from `view_<type>`), `act(action, payload)`
 (calls `act_<type>`, returns its JSON), `complete()` (call once when solved —
 the host shows the solved moment), `stage` (id, title, number), `preview`.
+After the winning `act()` the host keeps your stage on screen until
+`complete()` (or the safety timer), even if a teammate's view moves on.
+
+**Phone-proofing.** Anything the game master types (choices, names, notes)
+can be any length: give text `overflow-wrap: anywhere`, and use
+`<Button wrap>` for buttons whose label comes from the config so long labels
+grow taller instead of running off the screen. For drag-and-drop, capture the
+pointer on a container that never unmounts (see `stages/rocks/Player.tsx`).
 
 **`EditorProps`**: `value` / `onChange` (`{ public, secret }`), `meta` (from
 `meta_<type>`), and `campaign` — the puzzle the stage is in, including

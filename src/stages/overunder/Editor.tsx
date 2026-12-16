@@ -1,16 +1,21 @@
-import { Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
-import { Button, CardSection, Field, IconButton, Input, NumberInput, Row, Segmented, Stack, TextArea } from '../../ui';
+import { Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Button, CardSection, ConfirmDialog, Field, IconButton, Input, NumberInput, Row, Segmented, Stack, TextArea } from '../../ui';
 import { Callout } from '../shared/EditorKit';
 import { newId } from '../shared/play';
 import type { EditorProps } from '../types';
 import type { OUItem, OUPublic, OUSecret } from './index';
+import { hasStaleStarters, upgradeStarterFoods } from './upgrade';
 import g from '../shared/games.module.css';
 
 export default function OverUnderEditor({ value, onChange }: EditorProps<OUPublic, OUSecret>) {
   const p = value.public;
   const items = value.secret.items ?? [];
   const [paste, setPaste] = useState('');
+  // "Update starter foods": only offered when this stage holds an older copy of the researched list.
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const stale = useMemo(() => hasStaleStarters(items), [items]);
+  const preview = useMemo(() => (upgradeOpen ? upgradeStarterFoods(value) : null), [upgradeOpen, value]);
   const setItems = (next: OUItem[]) => onChange({ ...value, secret: { ...value.secret, items: next } });
   const setItem = (id: string, patch: Partial<OUItem>) => setItems(items.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   // "Name, 12" or "Name — 12 — a note" per line.
@@ -49,9 +54,24 @@ export default function OverUnderEditor({ value, onChange }: EditorProps<OUPubli
       </CardSection>
       <CardSection title={`The list (${items.length})`} description="Numbers stay on the server until a guess is in. The note is shown after each guess.">
         <Stack gap={10}>
+          {stale && (
+            <Callout tone="warn">
+              <Stack gap={8}>
+                <span>
+                  This stage has an older copy of the researched food list. The new list counts <b>every</b> ingredient on the label (everything in brackets, every “and/or” oil, every
+                  color) and shows players the full list after each guess. Updating keeps your own foods, pictures and everyone’s progress.
+                </span>
+                <div>
+                  <Button size="sm" variant="primary" icon={<RefreshCw />} onClick={() => setUpgradeOpen(true)}>
+                    Update starter foods…
+                  </Button>
+                </div>
+              </Stack>
+            </Callout>
+          )}
           <Callout>
-            Ingredient counts change when recipes change, and stores carry different versions. ✓ = matched against a published label; · = from the usual label (glance at the box to be sure). The
-            ± column is each item’s own margin — long labels get a bigger one so a small difference can’t flip an answer.
+            Every starter food was checked against its current US label (December 2026) and counts every ingredient, the way an allergy-parent reads a box. ✓ = checked (hover for where); ·
+            = from the usual label. The ± column is each item’s own margin — long labels get a bigger one so a small difference on your box can’t flip an answer.
           </Callout>
           {items.map((it) => (
             <div key={it.id} className={g.editRow}>
@@ -63,7 +83,16 @@ export default function OverUnderEditor({ value, onChange }: EditorProps<OUPubli
               <div style={{ width: 80 }} title="This item’s own margin (for long or changeable labels)">
                 <NumberInput min={0} max={50} value={it.margin ?? null} onChange={(v) => setItem(it.id, { margin: v ?? undefined })} placeholder="±" />
               </div>
-              <span title={it.source === 'checked' ? 'Matched against a published label' : it.source === 'label' ? 'From the usual label — glance at the box to be sure' : 'Yours'} style={{ width: 16 }}>
+              <span
+                title={
+                  it.source === 'checked'
+                    ? `Matched against a published label${it.ref ? ` — ${it.ref}` : ''}${it.list?.length ? `\n\n${it.list.join(', ')}` : ''}`
+                    : it.source === 'label'
+                      ? 'From the usual label — glance at the box to be sure'
+                      : 'Yours'
+                }
+                style={{ width: 16 }}
+              >
                 {it.source === 'checked' ? '✓' : it.source === 'label' ? '·' : ''}
               </span>
               <IconButton size="sm" label="Remove" variant="dangerGhost" icon={<Trash2 />} onClick={() => setItems(items.filter((x) => x.id !== it.id))} />
@@ -82,6 +111,34 @@ export default function OverUnderEditor({ value, onChange }: EditorProps<OUPubli
           </div>
         </Stack>
       </CardSection>
+      <ConfirmDialog
+        open={upgradeOpen}
+        onOpenChange={setUpgradeOpen}
+        tone="neutral"
+        title="Update the starter foods?"
+        confirmLabel="Update"
+        icon={<RefreshCw />}
+        body={
+          preview && (
+            <Stack gap={8}>
+              <span>
+                {preview.refreshed} starter food{preview.refreshed === 1 ? '' : 's'} get the fact-checked count and full ingredient list
+                {preview.custom ? `; your ${preview.custom} own item${preview.custom === 1 ? ' stays' : 's stay'} exactly as they are` : ''}.
+                {preview.bodyUpdated ? ' The counting-rule sentence in the instructions is updated to match.' : ''} Nobody’s progress is touched. Remember to Save afterwards.
+              </span>
+              {preview.changes.length > 0 && (
+                <span style={{ fontSize: 13, color: 'var(--text-3)' }}>
+                  {preview.changes.map((c) => `${c.name}: ${c.from} → ${c.to}`).join(' · ')}
+                </span>
+              )}
+            </Stack>
+          )
+        }
+        onConfirm={() => {
+          onChange(upgradeStarterFoods(value).config);
+          setUpgradeOpen(false);
+        }}
+      />
     </Stack>
   );
 }

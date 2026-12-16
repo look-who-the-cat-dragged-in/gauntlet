@@ -65,6 +65,21 @@
 .block {
   width: 100%;
 }
+/* Multi-line labels: grows taller instead of running off the screen. */
+.wrap {
+  height: auto;
+  min-height: var(--h);
+  max-width: 100%;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  white-space: normal;
+  line-height: 1.3;
+  text-align: center;
+}
+.wrap > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 
 .primary {
   background: var(--accent);

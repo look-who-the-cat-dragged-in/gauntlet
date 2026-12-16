@@ -4,9 +4,12 @@ import { defineStage } from '../../sdk/define';
 
 /**
  * Unload the truck — a pickup bed heaped with rocks from the quarry, and the
- * only way to empty it is one rock at a time. Drag each one onto the ground
- * (or tap a rock, then tap the ground). Then send the truck back. Every rock
- * is a different shape and size; the pile is different for every team.
+ * only way to empty it is one rock at a time. Drag each one out onto the
+ * ground (tap-a-rock-then-tap-the-ground also works). When the last rock is
+ * out the truck drives off by itself (the button is a manual fallback). Every
+ * rock is a different shape and size; the pile is different for every team.
+ * Input handling is explained at the top of Player.tsx; the teammate-safe
+ * counting lives in sync.ts.
  */
 export interface RocksPublic {
   body: string;

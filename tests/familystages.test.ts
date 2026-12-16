@@ -150,6 +150,26 @@ describe('over / under', () => {
       expect(r.right).toBe(a.count > b.count);
     }
   });
+  it('reveals the full list behind the number after the guess (and only then)', async () => {
+    const listed = [
+      { id: 'x', name: 'Xmas cookie', count: 3, note: 'n', list: ['flour', 'butter', 'sugar'], ref: 'GM-only', source: 'checked' },
+      { id: 'y', name: 'Yule log', count: 12, note: 'n' },
+      { id: 'z', name: 'Zest', count: 20, note: 'n' },
+    ];
+    const { stage, tokens } = await teamStage('overunder', { body: '', mode: 'line', streak: 50, unit: 'ingredients' }, { items: listed, margin: 2 });
+    for (let i = 0; i < 10; i++) {
+      const q = (await f.act(tokens[0], stage.id, 'next')).question;
+      expect(JSON.stringify(q)).not.toMatch(/flour|GM-only/);
+      const r = await f.act(tokens[0], stage.id, 'guess', { pick: 'over' });
+      expect(JSON.stringify(r)).not.toMatch(/GM-only|checked/); // ref/source stay on the server
+      if (q.a.name === 'Xmas cookie') {
+        expect(r.reveal.a.list).toEqual(['flour', 'butter', 'sugar']);
+        return;
+      }
+      expect(r.reveal.a.list).toBeUndefined();
+    }
+    throw new Error('never drew the listed item');
+  });
   it('ships a researched list with no near-duplicates in a row', () => {
     expect(INGREDIENT_FOODS.length).toBeGreaterThanOrEqual(30);
     expect(new Set(INGREDIENT_FOODS.map((x) => x.id)).size).toBe(INGREDIENT_FOODS.length);

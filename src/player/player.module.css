@@ -224,6 +224,9 @@
 }
 .content {
   margin-top: 32px;
+  /* Never let a stage push the page wider than the phone. */
+  min-width: 0;
+  max-width: 100%;
 }
 .immersive .content {
   margin-top: 0;

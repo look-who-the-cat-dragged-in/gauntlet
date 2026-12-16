@@ -171,6 +171,14 @@ export interface StageModule<P = any, S = any, V = any> {
   estimate?(config: StageConfig<P, S>, meta?: StageMetaInfo): Estimate | null;
   /** One line on how a team works it together, e.g. "Both can click at once — the clicks add up." */
   coop?: string;
+  /**
+   * The stage shows its own "you did it" screen after the winning move and
+   * calls complete() when the player taps Continue (e.g. so they can read the
+   * last answer). The host then waits for complete() instead of showing the
+   * solved screen on its own after a few seconds. Leave unset for stages
+   * that call complete() automatically after a short animation.
+   */
+  holdsSolve?: boolean;
 }
 
 /** A time estimate for one person working alone. */

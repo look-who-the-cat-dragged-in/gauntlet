@@ -2,6 +2,7 @@ import { ArrowUpDown } from 'lucide-react';
 import { lazy } from 'react';
 import { defineStage } from '../../sdk/define';
 import { INGREDIENT_FOODS } from './foods';
+import { NEW_RULE_SENTENCE } from './upgrade';
 
 /**
  * Over / under — a streak game against a list of facts. Out of the box it's
@@ -35,11 +36,11 @@ export default defineStage<OUPublic, OUSecret, OUView>({
     {
       id: 'ingredients',
       label: 'Ingredient count (researched)',
-      description: `${INGREDIENT_FOODS.length} everyday foods with their ingredient counts, checked against their labels.`,
+      description: `${INGREDIENT_FOODS.length} everyday foods with EVERY ingredient counted (brackets, “and/or” oils, colors), checked against their current labels.`,
       title: 'Read the label',
       config: () => ({
         public: {
-          body: 'Health-food expert, are we? **Over or under** on the number of ingredients. Ten in a row and you’re through. (We count each ingredient on the label once — the bits in brackets are part of the one before them.)',
+          body: `Health-food expert, are we? **Over or under** on the number of ingredients. Ten in a row and you’re through. ${NEW_RULE_SENTENCE}`,
           mode: 'line',
           streak: 10,
           unit: 'ingredients',
@@ -53,7 +54,7 @@ export default defineStage<OUPublic, OUSecret, OUView>({
       description: 'Same foods, head to head: which one has more ingredients?',
       title: 'Label vs label',
       config: () => ({
-        public: { body: 'Which has **more ingredients**? Ten in a row.', mode: 'versus', streak: 10, unit: 'ingredients' },
+        public: { body: `Which has **more ingredients**? Ten in a row. ${NEW_RULE_SENTENCE}`, mode: 'versus', streak: 10, unit: 'ingredients' },
         secret: { items: INGREDIENT_FOODS.map((x) => ({ ...x })), margin: 3 },
       }),
     },

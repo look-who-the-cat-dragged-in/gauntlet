@@ -12,6 +12,13 @@ export interface OUItem {
   margin?: number;
   /** GM-only: where the number came from ('checked' = matched against a published label). */
   source?: 'checked' | 'label' | string;
+  /**
+   * Optional: the full list behind `count` (e.g. every ingredient on the
+   * label). Shown to the player after they guess, never before.
+   */
+  list?: string[];
+  /** GM-only: where it was checked (a site or listing), shown in the editor. */
+  ref?: string;
 }
 
 export interface OUPublic {

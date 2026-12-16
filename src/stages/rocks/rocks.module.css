@@ -3,9 +3,37 @@
   height: auto;
   display: block;
   border-radius: var(--radius-lg);
+  /* The scene owns every touch: no scrolling, zooming or callouts while you haul rocks. */
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.dragging {
+  cursor: grabbing;
+}
+/* The yard: invisible until you're holding a rock, then it says "drop here". */
+.yard {
+  fill: transparent;
+  stroke: transparent;
+  pointer-events: none;
+  transition: fill var(--dur-fast), stroke var(--dur-fast);
+}
+.dragging .yard {
+  fill: rgba(255, 255, 255, 0.16);
+  stroke: rgba(255, 255, 255, 0.75);
+  stroke-width: 3;
+  stroke-dasharray: 12 9;
+}
+/* The rock in your hand. */
+.ghost {
+  pointer-events: none;
+  filter: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.35));
+}
+.ghost[data-out='yes'] polygon:first-child {
+  stroke: #2f9e44;
+  stroke-width: 4;
 }
 .rock {
   cursor: grab;

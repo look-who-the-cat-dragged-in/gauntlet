@@ -1,6 +1,6 @@
 .meters {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));
   gap: 8px;
 }
 .meter {
@@ -20,13 +20,53 @@
 .emoji {
   font-size: 22px;
 }
-.track {
+/* The gauge holds the track plus the goal line, which pokes out either side. */
+.gauge {
   position: relative;
-  width: 14px;
-  height: 56px;
-  border-radius: 7px;
+  display: block;
+  width: 16px;
+  height: 76px;
+}
+.track {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
   background: var(--surface-3);
   overflow: hidden;
+}
+/* The target, on the same 0–100 scale as the fill. */
+.goalLine {
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  height: 2px;
+  margin-bottom: -1px;
+  background: var(--text);
+  border-radius: 1px;
+}
+.goalMet {
+  background: var(--success);
+}
+.goalTag {
+  position: absolute;
+  left: calc(100% + 3px);
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.value {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+.value small {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-3);
 }
 .fill {
   position: absolute;
@@ -41,6 +81,8 @@
   color: var(--text-3);
   text-align: center;
   line-height: 1.2;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .delta {
   position: absolute;
@@ -63,6 +105,7 @@
   }
 }
 .card {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -80,6 +123,8 @@
   flex-direction: column;
   align-items: center;
   gap: 6px;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 .bigEmoji {
   font-size: 54px;
@@ -91,15 +136,21 @@
   text-align: center;
   margin: 0;
   font-family: var(--font-serif);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
+/* One column whose width can shrink below the longest choice, so labels wrap. */
 .choices {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 .reply {
   font-size: 17px;
   font-style: italic;
   margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 .trophy {
   width: 54px;

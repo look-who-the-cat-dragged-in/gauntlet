@@ -7,9 +7,16 @@ import type { OUQuestion, OUView } from './index';
 import g from '../shared/games.module.css';
 import s from './overunder.module.css';
 
+/** One item after the guess. `list` is there when the item has one (e.g. every ingredient). */
+interface Revealed {
+  name: string;
+  count: number;
+  note: string;
+  list?: string[];
+}
 interface Reveal {
-  a: { name: string; count: number; note: string };
-  b?: { name: string; count: number; note: string };
+  a: Revealed;
+  b?: Revealed;
   line?: number;
 }
 interface Guess extends ActResult {
@@ -131,11 +138,38 @@ export default function OverUnderPlayer({ view, act, complete }: PlayerStageProp
           </span>
         </div>
       )}
+      {res?.reveal && <FullLists items={[res.reveal.a, res.reveal.b]} unit={unit} />}
       {res && !res.solved && (
         <Button size="lg" onClick={next} loading={busy}>
           Next one
         </Button>
       )}
+    </div>
+  );
+}
+
+/**
+ * "See all 34 ingredients" — the receipts. Collapsed by default so the
+ * screen stays calm; opens to a wrapping list that never runs off a phone.
+ * Renders nothing for items without a list (custom lists, older data).
+ */
+function FullLists({ items, unit }: { items: (Revealed | undefined)[]; unit: string }) {
+  const withLists = items.filter((x): x is Revealed & { list: string[] } => !!x?.list?.length);
+  if (!withLists.length) return null;
+  return (
+    <div className={s.lists}>
+      {withLists.map((x) => (
+        <details key={x.name} className={s.details}>
+          <summary>
+            See all {x.list.length} {unit} in {x.name}
+          </summary>
+          <ol className={s.list}>
+            {x.list.map((ing, i) => (
+              <li key={i}>{ing}</li>
+            ))}
+          </ol>
+        </details>
+      ))}
     </div>
   );
 }

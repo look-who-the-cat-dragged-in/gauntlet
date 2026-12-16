@@ -46,6 +46,8 @@ export default defineStage<ConnPublic, ConnSecret, ConnView>({
   width: 'narrow',
   hasBody: true,
   coop: 'The board and the mistakes are shared — confer before you submit.',
+  // Shows the finished board (last group included) until the player taps Continue.
+  holdsSolve: true,
   templates: [
     {
       id: 'blank',

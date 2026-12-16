@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Avatar } from '../../themes/avatar/Avatar';
 import { Button } from '../../ui';
 import type { ActResult, PlayerStageProps } from '../types';
-import type { DecisionsView, PublicCard } from './index';
+import type { DecisionsView, Meter, PublicCard } from './index';
 import g from '../shared/games.module.css';
 import s from './decisions.module.css';
 
@@ -67,20 +67,16 @@ export default function DecisionsPlayer({ view, act, complete }: PlayerStageProp
     <div className={g.stack}>
       {meters && (
         <div className={s.meters}>
-          {view.meters.map((m) => {
-            const v = meters[m.id] ?? 0;
-            const d = after?.deltas?.[m.id];
-            return (
-              <div key={m.id} className={[s.meter, m.id === view.goal.meter && s.goal].filter(Boolean).join(' ')} title={m.label}>
-                <span className={s.emoji}>{m.emoji}</span>
-                <span className={s.track}>
-                  <span className={s.fill} style={{ height: `${v}%`, background: v < 20 ? 'var(--danger)' : v >= (m.id === view.goal.meter ? view.goal.target : 101) ? 'var(--success)' : undefined }} />
-                </span>
-                <span className={s.mlabel}>{m.label}</span>
-                {d ? <span className={[s.delta, d > 0 ? s.up : s.down].join(' ')}>{d > 0 ? `+${Math.round(d)}` : Math.round(d)}</span> : null}
-              </div>
-            );
-          })}
+          {view.meters.map((m) => (
+            <MeterGauge
+              key={m.id}
+              meter={m}
+              value={meters[m.id] ?? 0}
+              delta={after?.deltas?.[m.id]}
+              target={m.id === view.goal.meter ? view.goal.target : null}
+              danger={view.failAtZero}
+            />
+          ))}
         </div>
       )}
 
@@ -130,13 +126,60 @@ export default function DecisionsPlayer({ view, act, complete }: PlayerStageProp
           <p className={s.text}>{card.text}</p>
           <div className={s.choices}>
             {card.choices.map((c, k) => (
-              <Button key={k} size="lg" onClick={() => choose(k)} disabled={busy}>
+              <Button key={k} size="lg" wrap onClick={() => choose(k)} disabled={busy}>
                 {c}
               </Button>
             ))}
           </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** Meters run 0–100 on the server; anything outside is clamped for drawing. */
+const pct = (n: number) => `${Math.max(0, Math.min(100, n))}%`;
+
+/**
+ * One meter. Every meter is drawn on the same 0–100 scale, so the bars are
+ * proportional to each other AND to the goal: the meter that has to end high
+ * carries a line at its target (with the number beside it), and turns green
+ * once the fill reaches it. The value is printed under each bar so nobody
+ * has to eyeball a few pixels.
+ */
+function MeterGauge({ meter, value, delta, target, danger }: { meter: Meter; value: number; delta?: number; target: number | null; danger: boolean }) {
+  const v = Math.round(value);
+  const reached = target != null && value >= target;
+  const low = danger && value < 20;
+  const fill = reached ? 'var(--success)' : low ? 'var(--danger)' : undefined;
+  return (
+    <div
+      className={[s.meter, target != null && s.goal].filter(Boolean).join(' ')}
+      role="meter"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={v}
+      aria-label={target != null ? `${meter.label}: ${v} of the ${target} needed` : `${meter.label}: ${v}`}
+    >
+      <span className={s.emoji} aria-hidden>
+        {meter.emoji}
+      </span>
+      <span className={s.gauge} aria-hidden>
+        <span className={s.track}>
+          <span className={s.fill} style={{ height: pct(value), background: fill }} />
+        </span>
+        {target != null && (
+          <span className={[s.goalLine, reached && s.goalMet].filter(Boolean).join(' ')} style={{ bottom: pct(target) }}>
+            <span className={s.goalTag}>{target}</span>
+          </span>
+        )}
+      </span>
+      <span className={s.value}>
+        {v}
+        {target != null && <small>/{target}</small>}
+      </span>
+      <span className={s.mlabel}>{meter.label}</span>
+      {delta ? <span className={[s.delta, delta > 0 ? s.up : s.down].join(' ')}>{delta > 0 ? `+${Math.round(delta)}` : Math.round(delta)}</span> : null}
     </div>
   );
 }

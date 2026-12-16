@@ -43,13 +43,21 @@
   flex-direction: column;
   gap: 2px;
 }
+/* The group that finished the puzzle: a ring so the eye lands on it. */
+.last {
+  box-shadow:
+    0 0 0 3px var(--surface),
+    0 0 0 5px #1a1a1a;
+}
 .found b {
   text-transform: uppercase;
   font-weight: 800;
+  overflow-wrap: anywhere;
 }
 .found span {
   text-transform: uppercase;
   font-size: 14px;
+  overflow-wrap: anywhere;
 }
 .mistakes {
   display: flex;

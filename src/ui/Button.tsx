@@ -12,13 +12,19 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   icon?: ReactNode;
   iconRight?: ReactNode;
   block?: boolean;
+  /**
+   * Let a long label wrap onto more lines (the button grows taller) instead
+   * of staying on one line. Use for text the game master writes — choices,
+   * answers — which can be any length and must never run off a phone screen.
+   */
+  wrap?: boolean;
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'secondary', size = 'md', loading, icon, iconRight, block, className, children, disabled, type = 'button', ...rest },
+  { variant = 'secondary', size = 'md', loading, icon, iconRight, block, wrap, className, children, disabled, type = 'button', ...rest },
   ref,
 ) {
-  const cls = [s.btn, s[variant], size !== 'md' && s[size], block && s.block, loading && s.loading, className]
+  const cls = [s.btn, s[variant], size !== 'md' && s[size], block && s.block, wrap && s.wrap, loading && s.loading, className]
     .filter(Boolean)
     .join(' ');
   return (

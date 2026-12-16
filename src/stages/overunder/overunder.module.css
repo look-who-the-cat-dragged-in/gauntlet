@@ -52,6 +52,7 @@
   gap: 10px;
 }
 .food {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -69,7 +70,42 @@
 }
 .food b {
   font-size: 17px;
+  overflow-wrap: anywhere;
 }
 .food:disabled {
   cursor: default;
+}
+
+/* ---- "See all N ingredients" after a guess ---- */
+.lists {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.details {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  padding: 10px 14px;
+  min-width: 0;
+}
+.details summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.list {
+  margin: 10px 0 2px;
+  padding-left: 22px;
+  columns: 2 140px;
+  column-gap: 20px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.list li {
+  break-inside: avoid;
+  overflow-wrap: anywhere;
 }

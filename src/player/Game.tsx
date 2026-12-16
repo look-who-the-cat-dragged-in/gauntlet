@@ -8,6 +8,7 @@ import { safeSession } from '../lib/storage';
 import type { ActResult } from '../stages/types';
 import { Button, CenteredSpinner, IconButton, Menu, useToast } from '../ui';
 import { Emblem } from '../ui/Emblem';
+import { stageModule } from '../stages/registry';
 import { isSessionError, playerApi, type Board as BoardData, type PlayerMessage, type PlayerState, type Presence, type StageState, type TeamMember } from './api';
 import { Board } from './Board';
 import { ThemedBoard } from './ThemedBoard';
@@ -23,6 +24,12 @@ import s from './player.module.css';
 const HEARTBEAT_VISIBLE_MS = 15_000;
 const HEARTBEAT_WAITING_MS = 5_000;
 const HEARTBEAT_HIDDEN_MS = 60_000;
+/**
+ * While a teammate has the same challenge open, check in more often: if they
+ * solve it, this screen moves on within a few seconds instead of waiting for
+ * the next 15-second beat (or a refresh).
+ */
+const HEARTBEAT_COOP_MS = 4_000;
 
 /** Remember which challenge is open across a refresh (per tab, per sign-in). */
 const openKey = (token: string) => `gauntlet.open.${token.slice(0, 12)}`;
@@ -74,20 +81,28 @@ export function Game({ session, onEnded }: { session: PlayerSession; onEnded: (r
     if (data && 'board' in data && data.board) setBoard(data.board);
   }, [data]);
 
-  // ---- Solve flow: freeze the solved stage under an overlay until "Next". ----
+  // ---- Solve flow ----
+  // 1. The winning act() comes back `solved`: the stage is HELD on screen (even
+  //    if a refetch meanwhile says the team has moved on) so its own success
+  //    moment can play — or, for `holdsSolve` stages, wait for the player.
+  // 2. The stage calls complete() (or the safety timer fires): the solved
+  //    overlay covers it until "Next".
   const [solved, setSolved] = useState<{ stage: StageState; seconds: number | null } | null>(null);
-  const pendingSolve = useRef<{ stageId: string; seconds: number | null; timer: number } | null>(null);
+  const [holding, setHolding] = useState<StageState | null>(null);
+  const pendingSolve = useRef<{ stage: StageState; seconds: number | null; timer: number } | null>(null);
   const solvedRef = useLatest(solved);
 
   const showSolved = useCallback((stage: StageState) => {
     const p = pendingSolve.current;
     if (p) window.clearTimeout(p.timer);
     pendingSolve.current = null;
+    setHolding(null);
     setSolved((cur) => cur ?? { stage, seconds: p?.seconds ?? null });
   }, []);
 
   const refetch = useCallback(() => {
-    if (!solvedRef.current) void qc.invalidateQueries({ queryKey: ['player-state', token] });
+    // Mid-solve the screen is frozen on purpose; "Next" refreshes everything.
+    if (!solvedRef.current && !pendingSolve.current) void qc.invalidateQueries({ queryKey: ['player-state', token] });
   }, [qc, token, solvedRef]);
 
   // The stage you asked for closed (a teammate solved it, or the GM moved it): back to the board.
@@ -113,9 +128,12 @@ export function Game({ session, onEnded }: { session: PlayerSession; onEnded: (r
   const unseenRef = useLatest(data ? data.messages.filter((m) => !m.seenAt).length : 0);
   const waitingRef = useLatest(data?.status === 'waiting');
   const modeRef = useLatest(mode);
+  const meIdRef = useLatest(data?.team.members.find((m) => m.me)?.id ?? null);
   useEffect(() => {
     let cancelled = false;
     let timer = 0;
+    /** A teammate is on the same challenge right now (from the last beat). */
+    let coop = false;
     const beat = async () => {
       try {
         const hb = await playerApi.heartbeat(token, document.visibilityState === 'visible', stageIdRef.current);
@@ -123,11 +141,19 @@ export function Game({ session, onEnded }: { session: PlayerSession; onEnded: (r
         setPresence(Object.fromEntries(hb.team.map(({ id, ...p }) => [id, p])));
         const pathMoved = modeRef.current === 'path' && hb.stageId !== stageIdRef.current;
         if (hb.stamp !== stampRef.current || pathMoved || hb.unseen > unseenRef.current) refetch();
+        coop = !!stageIdRef.current && hb.team.some((t) => t.id !== meIdRef.current && t.online && t.viewingStageId === stageIdRef.current);
       } catch (err) {
         if (isSessionError(err)) return endedRef.current((err as ApiError).code);
       }
       if (!cancelled) {
-        const next = document.visibilityState !== 'visible' ? HEARTBEAT_HIDDEN_MS : waitingRef.current ? HEARTBEAT_WAITING_MS : HEARTBEAT_VISIBLE_MS;
+        const next =
+          document.visibilityState !== 'visible'
+            ? HEARTBEAT_HIDDEN_MS
+            : waitingRef.current
+              ? HEARTBEAT_WAITING_MS
+              : coop
+                ? HEARTBEAT_COOP_MS
+                : HEARTBEAT_VISIBLE_MS;
         timer = window.setTimeout(beat, next);
       }
     };
@@ -136,7 +162,7 @@ export function Game({ session, onEnded }: { session: PlayerSession; onEnded: (r
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [token, visible, refetch, stampRef, stageIdRef, unseenRef, waitingRef, modeRef, endedRef]);
+  }, [token, visible, refetch, stampRef, stageIdRef, unseenRef, waitingRef, modeRef, endedRef, meIdRef]);
 
   // ---- Messages ----
   const [acked, setAcked] = useState<Set<string>>(() => new Set());
@@ -156,6 +182,13 @@ export function Game({ session, onEnded }: { session: PlayerSession; onEnded: (r
 
   // ---- Acting on the open stage ----
   const backToBoard = useCallback(() => {
+    // Leaving mid-solve (e.g. before tapping Continue) just drops the held screen.
+    const p = pendingSolve.current;
+    if (p) {
+      window.clearTimeout(p.timer);
+      pendingSolve.current = null;
+      setHolding(null);
+    }
     if (mode === 'board') setOpenId(null);
     refetch();
   }, [mode, setOpenId, refetch]);
@@ -179,8 +212,11 @@ export function Game({ session, onEnded }: { session: PlayerSession; onEnded: (r
         if (r.solved && !pendingSolve.current) {
           const stage = current;
           const seconds = typeof r.solvedInSeconds === 'number' ? r.solvedInSeconds : null;
-          // Stages call complete() after their own animation; this is the safety net.
-          pendingSolve.current = { stageId: stage.id, seconds, timer: window.setTimeout(() => showSolved(stage), 4_000) };
+          // Stages call complete() after their own animation; the timer is the safety net —
+          // except for stages that wait for the player to tap Continue.
+          const waits = !!stageModule(stage.type)?.holdsSolve;
+          pendingSolve.current = { stage, seconds, timer: waits ? 0 : window.setTimeout(() => showSolved(stage), 4_000) };
+          setHolding(stage);
         }
         return r;
       } catch (err) {
@@ -192,12 +228,15 @@ export function Game({ session, onEnded }: { session: PlayerSession; onEnded: (r
     [current, token, toast, refetch, showSolved, endedRef, backToBoard],
   );
 
+  // Uses the stage saved with the solve, so it still works if the screen data moved on meanwhile.
   const complete = useCallback(() => {
-    if (current && pendingSolve.current?.stageId === current.id) showSolved(current);
-  }, [current, showSolved]);
+    const p = pendingSolve.current;
+    if (p) showSolved(p.stage);
+  }, [showSolved]);
 
   const next = useCallback(() => {
     setSolved(null);
+    setHolding(null);
     if (mode === 'board') setOpenId(null);
     void qc.invalidateQueries({ queryKey: ['player-state', token] });
   }, [qc, token, mode, setOpenId]);
@@ -214,7 +253,7 @@ export function Game({ session, onEnded }: { session: PlayerSession; onEnded: (r
   }
 
   const shown: PlayerState = data;
-  const stage = solved?.stage ?? (shown.status === 'playing' ? shown.stage : null);
+  const stage = solved?.stage ?? holding ?? (shown.status === 'playing' ? shown.stage : null);
   const onBoard = mode === 'board' && !preview;
   const titleOf = (id: string | null) => (id ? board?.items.find((x) => x.id === id)?.title ?? null : null);
 
