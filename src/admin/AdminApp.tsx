@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShieldAlert } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Route, Routes } from 'react-router';
 import { BACKEND } from '../config';
 import { backend, type AdminSession } from '../lib/backend';
 import { SetupRequired } from '../player/Screens';
 import { Button, CenteredSpinner, EmptyState } from '../ui';
 import { adminApi, describeError } from './api';
+import { authChange } from './authChange';
 import { AdminSignIn } from './AdminSignIn';
 import { CampaignProvider } from './campaign';
 import { Layout } from './Layout';
@@ -35,17 +36,23 @@ export default function AdminApp() {
 function Gate({ theme, setTheme }: { theme: ReturnType<typeof useAdminTheme>[0]; setTheme: ReturnType<typeof useAdminTheme>[1] }) {
   const qc = useQueryClient();
   const [session, setSession] = useState<AdminSession | null | undefined>(undefined);
+  const current = useRef<AdminSession | null | undefined>(undefined);
 
   useEffect(() => {
     document.title = 'Control panel';
     let alive = true;
+    // Only a real change of who's signed in rebuilds the panel (see authChange.ts).
+    const apply = (next: AdminSession | null) => {
+      const what = authChange(current.current, next);
+      if (what === 'ignore') return;
+      current.current = next;
+      setSession(next);
+      if (what === 'reset') qc.removeQueries({ queryKey: ['gm'] });
+    };
     backend()
       .admin.session()
-      .then((s0) => alive && setSession(s0));
-    const off = backend().admin.onChange((s1) => {
-      setSession(s1);
-      qc.removeQueries({ queryKey: ['gm'] });
-    });
+      .then((s0) => alive && apply(s0));
+    const off = backend().admin.onChange((s1) => apply(s1));
     return () => {
       alive = false;
       off();

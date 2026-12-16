@@ -1,9 +1,11 @@
-import { Flame, Lightbulb, Mail, Send, Users } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { Flame, Lightbulb, Mail, Send, Trash2, Users } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLatest } from '../../lib/hooks';
 import { MarkdownField } from '../../stages/shared/EditorKit';
 import { Button, Dialog, Field, Segmented, Select, Stack } from '../../ui';
 import { adminApi, allStageTitles, useGmMutation, type Dashboard, type MessageKind } from '../api';
 import { Avatar, presenceOf, whereIs } from './bits';
+import { clearDraft, draftKey, loadDraft, saveDraft } from './messageDraft';
 import s from '../admin.module.css';
 
 const KINDS = [
@@ -22,6 +24,9 @@ const PLACEHOLDER: Record<MessageKind, string> = {
  * Send a hint, note or taunt to one person, a whole team, or everyone. Each
  * recipient shows what they're on right now, so a taunt can land exactly
  * when it hurts most.
+ *
+ * What you type is kept as a draft (see messageDraft.ts) until it's sent, so
+ * closing the dialog or leaving the page never loses it.
  */
 export function ComposeMessage({
   open,
@@ -44,16 +49,50 @@ export function ComposeMessage({
   const [body, setBody] = useState('');
   const [stageMode, setStageMode] = useState<'viewing' | 'none' | string>('viewing');
   const send = useGmMutation(adminApi.sendMessage, { success: (r) => `Sent to ${r.count} player${r.count === 1 ? '' : 's'}` });
+  const key = draftKey(initialPlayer, initialTeam);
+  /** True when the box was filled from a saved draft (shows the "Discard draft" button). */
+  const [restored, setRestored] = useState(false);
 
+  // Set the form up ONCE each time the dialog opens. The player list refreshes
+  // every few seconds; it used to be a trigger here too, so the message you
+  // were typing was wiped on every refresh. Now it's only read, never watched.
+  const playersRef = useLatest(players);
+  const wasOpen = useRef(false);
   useEffect(() => {
-    if (!open) return;
+    const justOpened = open && !wasOpen.current;
+    wasOpen.current = open;
+    if (!justOpened) return;
+    const everyoneNow = playersRef.current;
+    const draft = loadDraft(key);
+    if (draft) {
+      setBody(draft.body);
+      setKind(draft.kind);
+      setStageMode(draft.stageMode);
+      // Keep only recipients who still exist.
+      const known = new Set(everyoneNow.map((p) => p.id));
+      setTo(draft.to.filter((id) => known.has(id)));
+      setRestored(true);
+      return;
+    }
     if (initialPlayer) setTo([initialPlayer]);
-    else if (initialTeam) setTo(players.filter((p) => p.teamId === initialTeam).map((p) => p.id));
-    else setTo(players.length === 1 ? [players[0].id] : []);
+    else if (initialTeam) setTo(everyoneNow.filter((p) => p.teamId === initialTeam).map((p) => p.id));
+    else setTo(everyoneNow.length === 1 ? [everyoneNow[0].id] : []);
     setBody('');
     setKind('taunt');
     setStageMode('viewing');
-  }, [open, initialPlayer, initialTeam, players]);
+    setRestored(false);
+  }, [open, key, initialPlayer, initialTeam, playersRef]);
+
+  // Keep the draft as you type (and as you change who it's to, or what kind it is).
+  useEffect(() => {
+    if (open) saveDraft(key, { body, kind, stageMode, to });
+  }, [open, key, body, kind, stageMode, to]);
+
+  const discard = () => {
+    clearDraft(key);
+    setBody('');
+    setRestored(false);
+  };
 
   const byTeam = useMemo(() => teams.map((t) => ({ t, members: players.filter((p) => p.teamId === t.id) })).filter((x) => x.members.length), [teams, players]);
   const toggle = (id: string) => setTo((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
@@ -72,6 +111,10 @@ export function ComposeMessage({
       const stageId = kind === 'hint' && stageMode !== 'none' ? stageMode : null;
       await send.mutateAsync([everyone ? null : to, kind, body, stageId]);
     }
+    // Sent: the draft has done its job. (If sending failed we never get here, so it's kept.)
+    clearDraft(key);
+    setBody('');
+    setRestored(false);
     onOpenChange(false);
   };
 
@@ -84,8 +127,13 @@ export function ComposeMessage({
       width={600}
       footer={
         <>
+          {body.trim() && (
+            <Button variant="ghost" icon={<Trash2 />} onClick={discard} style={{ marginRight: 'auto' }}>
+              Discard draft
+            </Button>
+          )}
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
-            Cancel
+            {body.trim() ? 'Close (keep draft)' : 'Cancel'}
           </Button>
           <Button variant="primary" icon={<Send />} disabled={!body.trim() || !targets.length} loading={send.isPending} onClick={submit}>
             Send{targets.length > 1 ? ` to ${targets.length}` : ''}
@@ -145,6 +193,7 @@ export function ComposeMessage({
           rows={4}
           hint={
             <span className={s.tokenHint}>
+              {restored ? 'Your unsent draft — picked up where you left off. ' : body.trim() ? 'Saved as you type, so it’s safe to close this or leave the page. ' : ''}
               Filled in per person: <code>{'{player}'}</code> their name · <code>{'{teammate}'}</code> the others on their team · <code>{'{team}'}</code> ·{' '}
               <code>{'{solved}'}</code> <code>{'{remaining}'}</code> <code>{'{percent}'}</code>
             </span>

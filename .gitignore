@@ -8,3 +8,4 @@ coverage/
 /release/
 .claude/
 *.private.md
+Resources/*
