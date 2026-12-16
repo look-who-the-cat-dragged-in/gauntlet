@@ -21,7 +21,8 @@ export function defaultEscapeConfig(): EscapeConfig {
 /**
  * Escape room — a building, one floor per section (checkpoints on the Stages
  * page start a new floor). Each challenge is an object in the room. Clear a
- * room and the door opens to the next floor.
+ * room and the door opens to the next floor. Each object can stay put, open
+ * up or be taken away once solved (placement.afterSolve).
  *
  * Hooks used: Board, Banner, ConfigEditor, PlacementEditor,
  * describePlacement, starters.
@@ -33,7 +34,7 @@ export default defineTheme<EscapeConfig>({
   icon: DoorClosed,
   hue: 280,
   order: 20,
-  version: '1.0.0',
+  version: '1.1.0',
   author: 'Built-in',
   // Floors are cleared object by object, so it's always a board.
   requires: { playMode: 'board' },
@@ -46,6 +47,7 @@ export default defineTheme<EscapeConfig>({
   describePlacement(config, p: EscapePlacement, section) {
     const floor = section == null ? null : config.floors?.[section]?.name || (section === 0 ? 'Ground floor' : `Floor ${section}`);
     const what = p.label?.trim() || (p.object ? objectInfo(p.object).label : null);
-    return [floor, what].filter(Boolean).join(' · ') || null;
+    const after = p.afterSolve === 'open' ? 'opens when solved' : p.afterSolve === 'remove' ? 'removed when solved' : null;
+    return [floor, what, after].filter(Boolean).join(' · ') || null;
   },
 });

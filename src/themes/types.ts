@@ -51,6 +51,33 @@ export interface PlacementEditorProps<C = ThemeConfig> {
   stageTitle: string;
   /** 0-based section the stage falls in (escape room: its floor). Null for drafts. */
   section: number | null;
+  /**
+   * Every stage in the puzzle, in play order — this one included (marked
+   * `current`, with its last-saved placement; use `value` for the edit in
+   * progress). Lets a style draw the neighbours (the other objects in the
+   * room) so the game master can see where things already are.
+   * Optional: older callers may leave it out.
+   */
+  stages?: PlacementNeighbour[];
+  /** Jump to another stage's editor (saves this one first if it has changes). */
+  onOpenStage?: (id: string) => void;
+}
+
+/** One stage, as the placement editor sees its neighbours. */
+export interface PlacementNeighbour {
+  id: string;
+  title: string;
+  placement: Placement;
+  /** False for drafts players can't see yet. */
+  live: boolean;
+  /** True for the stage being edited. */
+  current: boolean;
+  /**
+   * 0-based section, counted the same way as PlacementEditorProps.section:
+   * live stages where they are now; a draft where it would land if it (and
+   * the stage being edited) went live.
+   */
+  section: number | null;
 }
 
 export interface ConfigEditorProps<C = ThemeConfig> {

@@ -179,7 +179,7 @@ object hides it). Both are sent to players, so never put an answer in them.
 | `Board` | | Replaces the default card board. Props: `board` (open challenges with placements, solved count, total), `members`, `me`, `teamName`, `title`, `config`, `onOpen(id)`. |
 | `Banner` | | Shown above an open challenge. Props: `config`, `placement`, `title`. |
 | `ConfigEditor` | | The style's settings on the puzzle page. `value` / `onChange`. |
-| `PlacementEditor` | | Where one stage sits, on the stage editor. Props include `section` (0-based; e.g. an escape-room floor). |
+| `PlacementEditor` | | Where one stage sits, on the stage editor. Props: `config`, `value` / `onChange`, `stageTitle`, `section` (0-based; e.g. an escape-room floor), and — optional, so older styles can ignore them — `stages` (every stage in the puzzle in play order, each `{ id, title, placement, live, current, section }`, so you can draw the neighbours; use `value` rather than the `current` entry's saved placement) and `onOpenStage(id)` (jump to another stage's editor; it saves this one first). |
 | `describePlacement(config, placement, section)` | | One line for the Stages list. |
 
 The `classic` style is the fallback for unknown or uninstalled styles, so it

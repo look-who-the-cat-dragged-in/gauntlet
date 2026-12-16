@@ -6,8 +6,9 @@ import { presenceText } from '../../player/Team';
 import { Button } from '../../ui';
 import type { ThemeBoardProps } from '../types';
 import type { EscapeConfig } from './types';
-import { floorConfig, floorsOf, placeObjects, type PlacedObject } from './layout';
+import { artState, floorConfig, floorsOf, lookOf, placeObjects, type PlacedObject } from './layout';
 import { ObjectArt, objectInfo } from './objects';
+import { useJustSolved } from './useJustSolved';
 import { Room } from './Room';
 import s from './escape.module.css';
 
@@ -16,6 +17,11 @@ import s from './escape.module.css';
  * in the room; inspecting it tells you what it'll take ("the safe is locked —
  * beat the game to get the code"). Solve everything in a room and the door
  * unlocks to the next floor — which the server only reveals at that moment.
+ *
+ * Once solved, an object does what the game master picked for it (its
+ * placement's afterSolve): stays put with a tick, is drawn opened up, or is
+ * taken away, leaving only a trace. Solves that land while you're looking
+ * animate; ones that happened before you arrived don't.
  */
 export default function EscapeBoard({ board, members, me, teamName, title, config, onOpen }: ThemeBoardProps<EscapeConfig>) {
   const floors = useMemo(() => floorsOf(board.items), [board.items]);
@@ -38,6 +44,7 @@ export default function EscapeBoard({ board, members, me, teamName, title, confi
 
   const items = floors[view] ?? [];
   const objects = placeObjects(items);
+  const justSolved = useJustSolved(board.items);
   const floor = floorConfig(config, view);
   const left = items.filter((x) => !x.solved).length;
   const others = members.filter((m) => !m.me);
@@ -100,15 +107,27 @@ export default function EscapeBoard({ board, members, me, teamName, title, confi
           {objects.map((o) => {
             const info = objectInfo(o.kind);
             const mates = o.item.here.filter((h) => h.id !== me.id);
+            const look = lookOf(o.item.solved, o.afterSolve);
+            const fresh = justSolved.has(o.item.id);
             return (
               <button
                 key={o.item.id}
-                className={[s.object, o.item.solved && s.solved].filter(Boolean).join(' ')}
-                style={{ left: `${o.x * 100}%`, top: `${o.y * 100}%`, width: `${info.w}%` } as CSSProperties}
+                className={[s.object, o.item.solved && s.solved, s[`look_${look}`], fresh && s.fresh].filter(Boolean).join(' ')}
+                // Taken-away objects drop to the back so their trace never covers something still to solve.
+                style={{ left: `${o.x * 100}%`, top: `${o.y * 100}%`, width: `${info.w}%`, zIndex: look === 'removed' ? 1 : 10 + o.z } as CSSProperties}
                 onClick={() => setInspect(o)}
-                aria-label={`${o.label}${o.item.solved ? ' (done)' : ''}`}
+                aria-label={`${o.label}${o.item.solved ? ` (done${look === 'open' ? ', opened' : look === 'removed' ? ', taken away' : ''})` : ''}`}
+                data-look={look}
               >
-                <ObjectArt kind={o.kind} />
+                {/* key={look}: a fresh element per look, so the change animates */}
+                <span key={look} className={s.art}>
+                  <ObjectArt kind={o.kind} state={artState(look)} />
+                </span>
+                {fresh && look === 'removed' && (
+                  <span className={s.vanish} aria-hidden>
+                    <ObjectArt kind={o.kind} />
+                  </span>
+                )}
                 {o.item.solved ? (
                   <span className={s.check}>
                     <CircleCheck />
@@ -147,6 +166,7 @@ export default function EscapeBoard({ board, members, me, teamName, title, confi
 
 function Inspect({ o, meId, onOpen, onClose }: { o: PlacedObject; meId: string; onOpen: () => void; onClose: () => void }) {
   const busy = o.item.here.filter((h) => h.id !== meId);
+  const look = lookOf(o.item.solved, o.afterSolve);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
@@ -159,12 +179,13 @@ function Inspect({ o, meId, onOpen, onClose }: { o: PlacedObject; meId: string; 
           <X />
         </button>
         <div className={s.cardArt}>
-          <ObjectArt kind={o.kind} />
+          <ObjectArt kind={o.kind} state={artState(look)} ghost={look === 'removed'} />
         </div>
         <h2>{o.label}</h2>
         {o.item.solved ? (
           <p className={s.cardSolved}>
-            <CircleCheck /> {o.item.solvedBy === 'gm' ? 'Skipped.' : `Cracked${o.item.solvedByMe ? ' by you' : o.item.solvedBy ? ` by ${o.item.solvedBy}` : ''}.`} Nothing more to find here.
+            <CircleCheck /> {o.item.solvedBy === 'gm' ? 'Skipped.' : `Cracked${o.item.solvedByMe ? ' by you' : o.item.solvedBy ? ` by ${o.item.solvedBy}` : ''}.`}{' '}
+            {look === 'open' ? 'It’s open now — nothing more to find.' : look === 'removed' ? 'It’s been taken away.' : 'Nothing more to find here.'}
           </p>
         ) : (
           <>

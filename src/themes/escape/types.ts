@@ -42,8 +42,20 @@ export interface EscapeConfig {
   exitLabel: string;
 }
 
+/**
+ * What happens to the object once its challenge is solved:
+ *   'stay'   it stays where it is, with a tick (the default)
+ *   'open'   it's drawn opened up — the safe door swings open, the chest lid
+ *            lifts, the painting swings aside to show the hole behind it…
+ *   'remove' it's taken away, leaving only a trace (a clean patch on the
+ *            wallpaper where it hung, a dust ring where it stood)
+ */
+export type AfterSolve = 'stay' | 'open' | 'remove';
+
 export interface EscapePlacement {
   object?: ObjectKind;
+  /** See AfterSolve. Missing = 'stay'. */
+  afterSolve?: AfterSolve;
   /** "The old safe". Defaults to the object's name. */
   label?: string;
   /** What they read when they inspect it ("It's locked. A note says…"). */

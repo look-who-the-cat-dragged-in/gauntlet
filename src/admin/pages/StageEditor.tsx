@@ -12,7 +12,7 @@ import { themeModule } from '../../themes/registry';
 import type { Placement } from '../../themes/types';
 import { adminApi, describeError, useDashboard, useGmMutation, useStage, useStages, type StageDetail } from '../api';
 import { useCampaignId, useSetCampaignId } from '../campaign';
-import { sectionIndexOf } from '../sections';
+import { placementNeighbours, sectionIndexOf } from '../sections';
 import { ActivityFeed, stageLink } from '../components/ActivityFeed';
 import { PageHeader, StageIcon } from '../components/bits';
 import { ScriptedCard, TeamPlayCard, TeamsPanel } from '../components/StageTeamPlay';
@@ -135,6 +135,12 @@ export function StageEditor() {
   const { PlacementEditor } = theme;
   const section = stages.data?.some((x) => x.id === stage.id) ? sectionIndexOf(stages.data, stage.id) : null;
   const otherPuzzles = (dash.data?.campaigns ?? []).filter((c) => c.id !== stage.campaignId);
+  // The rest of the puzzle, so a style can draw this stage's neighbours (the escape room's other objects).
+  const neighbours = stages.data?.some((x) => x.id === stage.id) ? placementNeighbours(stages.data, stage.id) : undefined;
+  const openStage = async (otherId: string) => {
+    if (dirty && !(await save())) return;
+    navigate(stageLink(otherId));
+  };
 
   const preview = async () => {
     if (dirty && !(await save())) return;
@@ -245,7 +251,15 @@ export function StageEditor() {
               description={`Its place in “${campaign.name}” (${theme.label} style). Players see this, so keep answers out of it.`}
             >
               <Suspense fallback={<CenteredSpinner />}>
-                <PlacementEditor config={themeConfig} value={draft.placement} onChange={(placement) => setDraft({ ...draft, placement })} stageTitle={draft.title} section={section} />
+                <PlacementEditor
+                  config={themeConfig}
+                  value={draft.placement}
+                  onChange={(placement) => setDraft({ ...draft, placement })}
+                  stageTitle={draft.title}
+                  section={section}
+                  stages={neighbours}
+                  onOpenStage={openStage}
+                />
               </Suspense>
             </CardSection>
           )}

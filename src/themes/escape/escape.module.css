@@ -135,6 +135,8 @@
 
 .room {
   position: relative;
+  /* Objects get z-indexes for depth; keep them inside the room so dialogs stay on top. */
+  isolation: isolate;
   width: 100%;
   aspect-ratio: 10 / 7;
   border-radius: 18px;
@@ -164,6 +166,65 @@
 .object.solved {
   filter: saturate(0.4) brightness(0.85);
 }
+/* The drawing inside an object button (re-mounted when its look changes). */
+.art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* Opened things keep their colour: what's inside is the point. */
+.object.look_open {
+  filter: saturate(0.95);
+}
+/* Taken away: only the trace is left. */
+.object.look_removed {
+  filter: none;
+}
+.object.look_removed:hover,
+.object.look_removed:focus-visible {
+  filter: drop-shadow(0 0 6px #ffffff55);
+}
+.look_removed .check {
+  top: auto;
+  bottom: -2%;
+  right: 50%;
+  transform: translateX(50%);
+  opacity: 0.85;
+}
+/* Solved while you watched: the new look pops in… */
+.fresh .art {
+  animation: escPop 700ms var(--ease) both;
+}
+/* …and something taken away lifts up and fades out over its trace. */
+.vanish {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: escVanish 1200ms ease-in forwards;
+}
+@keyframes escPop {
+  0% {
+    transform: scale(0.86);
+    opacity: 0.4;
+  }
+  60% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes escVanish {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-18%) scale(0.85);
+  }
+}
 .check {
   position: absolute;
   right: -4%;
@@ -176,9 +237,12 @@
   color: #fff;
   display: grid;
   place-items: center;
+  overflow: hidden;
 }
 .check svg {
+  /* Both set, so the icon's own 24px height can't stretch the badge on small screens. */
   width: 80%;
+  height: auto;
 }
 .mateTag {
   position: absolute;
@@ -377,6 +441,7 @@
 }
 .picker {
   position: relative;
+  isolation: isolate;
   width: 100%;
   aspect-ratio: 10 / 7;
   border-radius: var(--radius-lg);
@@ -384,12 +449,218 @@
   cursor: crosshair;
   touch-action: none;
 }
-.pickObj {
+/* ---------- Control panel: the room map ---------- */
+.pickerLive:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mapBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+/* Objects on the map: drawn like the board's, but never in the way of a click. */
+.mapObj {
   position: absolute;
   transform: translate(-50%, -100%);
   aspect-ratio: 1;
   pointer-events: none;
-  filter: drop-shadow(0 0 6px #ffe066);
+  transition: opacity var(--dur), filter var(--dur);
+}
+.mapCurrent {
+  filter: drop-shadow(0 0 3px #ffe066) drop-shadow(0 0 8px #ffe066cc);
+}
+.mapDraft {
+  opacity: 0.55;
+}
+.mapDim {
+  opacity: 0.3;
+}
+.mapHot {
+  filter: drop-shadow(0 0 4px #7dd3fc) drop-shadow(0 0 10px #38bdf8);
+  opacity: 1;
+}
+.mapThis,
+.mapPin {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+.mapThis {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translate(-50%, -2px);
+  padding: 3px 6px;
+  border-radius: var(--radius-full);
+  background: #ffe066;
+  color: #3b2f00;
+}
+.mapPin {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--radius-full);
+  background: #111827;
+  color: #fff;
+  box-shadow: 0 0 0 1.5px #fff;
+}
+.mapObj .mapPin {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+}
+.warn {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+  color: var(--text);
+  font-size: 13px;
+}
+.warn svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--warning);
+}
+.roomList {
+  display: grid;
+  gap: 4px;
+}
+.roomListHead {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+}
+.roomRow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  min-width: 0;
+}
+.roomRow.on {
+  border-color: #38bdf8;
+  background: var(--surface-2);
+}
+.roomRowArt {
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+.roomRowText {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  font-size: 13px;
+}
+.roomRowText span {
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Control panel: when it's solved ---------- */
+.afterSolve {
+  display: grid;
+  gap: 10px;
+}
+.afterGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.afterOpt {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 8px 6px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  text-align: center;
+  cursor: pointer;
+}
+.afterOpt.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.afterOptArt {
+  width: 52px;
+  height: 52px;
+  display: block;
+}
+.beforeAfter {
+  display: grid;
+  grid-template-columns: auto auto auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 10px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.beforeAfter figure {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.beforeAfter p {
+  margin: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.baArt {
+  position: relative;
+  display: block;
+  width: 64px;
+  height: 64px;
+  padding: 4px;
+  border-radius: var(--radius);
+  background: linear-gradient(#e9dcc4 0 62%, #9b6b43 62%);
+}
+.baArrow {
+  width: 18px;
+  color: var(--text-3);
+}
+.baCheck {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--success);
+  color: #fff;
+}
+.baCheck svg {
+  width: 16px;
+}
+@media (max-width: 560px) {
+  .beforeAfter {
+    grid-template-columns: auto auto auto;
+  }
+  .beforeAfter p {
+    grid-column: 1 / -1;
+  }
 }
 .floorEdit {
   display: grid;
@@ -431,7 +702,11 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .glint,
-  .door {
+  .door,
+  .fresh .art {
     animation: none;
+  }
+  .vanish {
+    display: none;
   }
 }
